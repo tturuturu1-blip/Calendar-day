@@ -400,7 +400,14 @@ body {
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    transition: box-shadow 0.2s, margin-left 0.2s, width 0.2s;
+    transition: box-shadow 0.2s, margin-left 0.2s, z-index 0.2s;
+}
+
+/* Эффект стопки для неактивных карточек */
+.event-card.inactive-stack {
+    margin-left: 25px; 
+    opacity: 0.85;
+    box-shadow: -2px 2px 8px rgba(0,0,0,0.1); 
 }
 
 .event-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
@@ -452,6 +459,39 @@ body {
 
 .event-time-range { font-size: 11px; color: var(--secondary-text); font-weight: 600; }
 
+/* Контейнер для правой части нижней панели (кнопки описания и стрелочки) */
+.event-meta-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Контейнер для кнопок-стрелочек */
+.cluster-nav {
+    display: flex;
+    gap: 4px;
+}
+
+/* Кнопки-стрелочки для переключения наложенных событий */
+.nav-arrow {
+    background: var(--bg-color);
+    border: 1px solid #cbd5e1;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    color: var(--primary-text);
+    font-size: 14px;
+    font-weight: bold;
+    line-height: 1;
+    transition: all 0.2s;
+}
+.nav-arrow:hover { background: var(--accent-hover); }
+
 .toggle-desc-btn {
     background: var(--bg-color);
     border: 1px solid #cbd5e1;
@@ -496,7 +536,7 @@ body {
     background: var(--card-bg);
 }
 .event-card-body .event-desc { font-size: 12px; color: var(--secondary-text); line-height: 1.4; word-break: break-word; }
-.event-card.expanded { height: auto !important; z-index: 20; box-shadow: 0 6px 16px rgba(0,0,0,0.15); }
+.event-card.expanded { height: auto !important; z-index: 60; box-shadow: 0 6px 16px rgba(0,0,0,0.15); }
 .event-card.expanded .event-card-body { display: block; }
 
 /* ==================== СКРЫТИЕ КАЛЕНДАРЯ ПРИ ВВОДЕ СОБЫТИЯ ==================== */
@@ -667,7 +707,6 @@ body {
     box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
-/* Обновленный элемент списка с цветовой точкой */
 .dropdown-item {
     padding: 10px 12px;
     cursor: pointer;
@@ -684,7 +723,6 @@ body {
     background: var(--accent-color);
 }
 
-/* Точка цвета группы в списке */
 .dropdown-color-dot {
     width: 10px;
     height: 10px;
