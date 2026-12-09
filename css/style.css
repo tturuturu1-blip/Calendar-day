@@ -696,3 +696,87 @@ body {
     outline: none;
 }
 .picker-jump-section input:focus { border-color: var(--dark-border); }
+
+/* ==================== КАСТОМНЫЙ ВЫПАДАЮЩИЙ СПИСОК ГРУПП ==================== */
+.custom-dropdown-arrow {
+    position: absolute;
+    right: 12px;
+    top: 38px;
+    cursor: pointer;
+    color: var(--secondary-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s;
+}
+.custom-dropdown-arrow:hover {
+    color: var(--primary-text);
+}
+
+.custom-dropdown-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--card-bg);
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    margin-top: 4px;
+    max-height: 150px;
+    overflow-y: auto;
+    z-index: 200;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.dropdown-item {
+    padding: 10px 12px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: background 0.2s;
+    color: var(--primary-text);
+}
+
+.dropdown-item:hover {
+    background: var(--accent-color);
+}
+
+.dropdown-empty {
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--secondary-text);
+    text-align: center;
+}
+
+/* ==================== СТИЛИ ДЛЯ ИНЛАЙН-ФОРМЫ С ГРУППОЙ ==================== */
+.inline-form {
+    /* Убедимся, что дропдаун не обрезается */
+    position: relative;
+    z-index: 30; 
+}
+
+.inline-form .input-group {
+    margin-bottom: 0; /* Убираем лишний отступ, так как gap: 8px уже задан */
+}
+
+.inline-form .input-group input[type="text"] {
+    margin-bottom: 0; 
+}
+
+/* Позиционирование стрелочки в инлайн-форме */
+.inline-group-arrow {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    cursor: pointer;
+    color: var(--secondary-text);
+}
+
+/* Обязательно убедимся, что слой с сеткой (time-slot-bg) не перекрывает дропдаун */
+.time-slot-bg {
+    z-index: 1; /* Оставляем как есть */
+}
+.inline-form-wrapper {
+    z-index: 40; /* Поднимаем слой формы выше карточек */
+}
