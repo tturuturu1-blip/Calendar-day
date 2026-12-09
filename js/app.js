@@ -1,6 +1,10 @@
 // ==================== КОНФИГУРАЦИЯ И ШИФРОВАНИЕ ====================
 const STORAGE_KEY = 'encrypted_calendar_data_v1';
-const SECRET_KEY = 'MySuperSecretKey_For_LocalCalendar_2024';
+const GROUPS_KEY = 'calendar_groups';
+const SECRET_KEY = 'MySuperSecretKey_For_LocalCalendar_2024'; // В реальном продакшене генерируйте ключ динамически
+
+// Безопасная генерация уникального ID
+const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2, 7);
 
 function loadData() {
     const encrypted = localStorage.getItem(STORAGE_KEY);
@@ -23,17 +27,23 @@ function saveData(data) {
 
 // ==================== СОСТОЯНИЕ ====================
 let events = loadData();
+let knownGroups = JSON.parse(localStorage.getItem(GROUPS_KEY)) || [];
 let currentDate = new Date();
 let selectedDate = new Date();
 let pickerDate = new Date();
 let editingEventInfo = null;
+let editingSeriesId = null;
 let pendingDeleteInfo = null; 
+let pendingSeriesAction = null; 
 
 let isCalendarExpanded = false; 
 let inlineFormTime = null;
 let expandedEvents = new Set(); 
 
-// ==================== УТИЛИТЫ ====================
+const COLORS = ['#00b4d8', '#7209b7', '#3a0ca3', '#ef4444', '#f59e0b', '#10b981', '#6366f1', '#ec4899'];
+let selectedColor = COLORS[0];
+
+// ==================== УТИЛИТЫ ДАТ ====================
 const pad = n => String(n).padStart(2, '0');
 const formatDateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const MONTHS_RU = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
@@ -53,19 +63,62 @@ function addHalfHourToTime(timeStr) {
     if (!timeStr) return '00:30';
     let [h, m] = timeStr.split(':').map(Number);
     m += 30;
-    if (m >= 60) {
-        m -= 60;
-        h = (h + 1) % 24;
-    }
+    if (m >= 60) { m -= 60; h = (h + 1) % 24; }
     return `${pad(h)}:${pad(m)}`;
+}
+
+// Безопасная генерация повторяющихся событий
+function generateRecurringEvents(baseEvent, startDate, repeatConfig) {
+    const { daysOfWeek, duration, unit } = repeatConfig;
+    let generated = [];
+    let current = new Date(startDate);
+    let endDate = new Date(startDate);
+
+    // Защита от переполнения и неверных данных
+    const safeDuration = Math.max(1, Math.min(53, duration));
+
+    if (unit === 'days') {
+        endDate.setDate(endDate.getDate() + safeDuration - 1);
+    } else if (unit === 'weeks') {
+        endDate.setDate(endDate.getDate() + (safeDuration * 7) - 1);
+    } else if (unit === 'months') {
+        endDate.setMonth(endDate.getMonth() + safeDuration);
+    }
+
+    let iterations = 0;
+    const maxIterations = 2000; // Предохранитель от зависания
+
+    while (current <= endDate && iterations < maxIterations) {
+        // Приводим день недели к формату UI (Пн=0, Вс=6)
+        const uiDay = current.getDay() === 0 ? 6 : current.getDay() - 1;
+        if (daysOfWeek.includes(uiDay)) {
+            generated.push({ ...baseEvent, dateKey: formatDateKey(current) });
+        }
+        current.setDate(current.getDate() + 1);
+        iterations++;
+    }
+    return generated;
+}
+
+// Очистка неиспользуемых групп
+function cleanUpGroups() {
+    const usedGroups = new Set();
+    Object.values(events).flat().forEach(ev => {
+        if (ev.group) usedGroups.add(ev.group);
+    });
+    
+    const updatedGroups = knownGroups.filter(g => usedGroups.has(g));
+    if (updatedGroups.length !== knownGroups.length) {
+        knownGroups = updatedGroups;
+        localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
+        updateGroupList();
+    }
 }
 
 // ==================== DOM ЭЛЕМЕНТЫ ====================
 const monthTitle = document.getElementById('monthTitle');
 const daysGrid = document.getElementById('daysGrid');
-const weekdaysHeader = document.getElementById('weekdaysHeader');
 const viewToggleBtn = document.getElementById('viewToggleBtn');
-
 const selectedDateLarge = document.getElementById('selectedDateLarge');
 const selectedMonth = document.getElementById('selectedMonth');
 const agendaWeekday = document.getElementById('agendaWeekday');
@@ -81,15 +134,55 @@ const evDate = document.getElementById('evDate');
 const evTime = document.getElementById('evTime');
 const evEndTime = document.getElementById('evEndTime');
 const evDesc = document.getElementById('evDesc');
-
-const monthPickerModal = document.getElementById('monthPickerModal');
-const pickerYearLabel = document.getElementById('pickerYearLabel');
-const pickerMonthsGrid = document.getElementById('pickerMonthsGrid');
-const jumpToDateInput = document.getElementById('jumpToDateInput');
+const evGroup = document.getElementById('evGroup');
+const evRepeatCheckbox = document.getElementById('evRepeatCheckbox');
+const evRepeatCount = document.getElementById('evRepeatCount');
+const evRepeatUnit = document.getElementById('evRepeatUnit');
 
 const deleteModal = document.getElementById('deleteModal');
+const seriesActionModal = document.getElementById('seriesActionModal');
 
-// ==================== ГЕНЕРАЦИЯ ЯЧЕЙКИ ====================
+// ==================== UI ЛОГИКА ====================
+function switchTab(tab) {
+    if (tab === 'basic') {
+        document.getElementById('tabBtnBasic').classList.add('active');
+        document.getElementById('tabBtnRepeat').classList.remove('active');
+        document.getElementById('tabPaneBasic').classList.add('active');
+        document.getElementById('tabPaneRepeat').classList.remove('active');
+    } else {
+        document.getElementById('tabBtnBasic').classList.remove('active');
+        document.getElementById('tabBtnRepeat').classList.add('active');
+        document.getElementById('tabPaneBasic').classList.remove('active');
+        document.getElementById('tabPaneRepeat').classList.add('active');
+    }
+}
+document.getElementById('tabBtnBasic').addEventListener('click', () => switchTab('basic'));
+document.getElementById('tabBtnRepeat').addEventListener('click', () => switchTab('repeat'));
+
+evRepeatCheckbox.addEventListener('change', (e) => {
+    const repeatOpts = document.getElementById('repeatOptions');
+    if (e.target.checked) repeatOpts.classList.remove('hidden');
+    else repeatOpts.classList.add('hidden');
+});
+
+function updateGroupList() {
+    const dl = document.getElementById('groupList');
+    if (dl) dl.innerHTML = knownGroups.map(g => `<option value="${g}">`).join('');
+}
+
+function renderColorPicker() {
+    const picker = document.getElementById('colorPicker');
+    picker.innerHTML = COLORS.map(c => 
+        `<div class="color-circle ${c === selectedColor ? 'selected' : ''}" style="background-color: ${c}" onclick="selectColor('${c}')"></div>`
+    ).join('');
+}
+
+window.selectColor = (color) => {
+    selectedColor = color;
+    renderColorPicker();
+};
+
+// ==================== ОТРИСОВКА КАЛЕНДАРЯ ====================
 function generateDayCellHTML(dateObj, todayKey, selectedKey) {
     const key = formatDateKey(dateObj);
     let classes = 'day-cell';
@@ -101,7 +194,8 @@ function generateDayCellHTML(dateObj, todayKey, selectedKey) {
     const numDots = Math.min(dayEvents.length, 3);
     
     for (let j = 0; j < numDots; j++) {
-        dotsHtml += `<div class="dot"></div>`;
+        const c = dayEvents[j].color || COLORS[0];
+        dotsHtml += `<div class="dot" style="background-color: ${c}"></div>`;
     }
     dotsHtml += '</div>';
     if (dayEvents.length === 0) dotsHtml = '<div class="dots-container"></div>';
@@ -114,7 +208,6 @@ function generateDayCellHTML(dateObj, todayKey, selectedKey) {
     `;
 }
 
-// ==================== ОТРИСОВКА КАЛЕНДАРЯ ====================
 function renderMonth() {
     const year = currentDate.getFullYear();
     const month = currentDate.getMonth();
@@ -198,21 +291,16 @@ viewToggleBtn.addEventListener('click', () => {
     renderMonth();
 });
 
-// ==================== РАЗВОРАЧИВАНИЕ КАРТОЧЕК ====================
+// ==================== ОТРИСОВКА РАСПИСАНИЯ ====================
 window.toggleEventExpand = (id, event) => {
     if (event) event.stopPropagation();
-    if (expandedEvents.has(id)) {
-        expandedEvents.delete(id);
-    } else {
-        expandedEvents.add(id);
-    }
+    if (expandedEvents.has(id)) expandedEvents.delete(id);
+    else expandedEvents.add(id);
     renderAgenda(true);
 };
 
-// ==================== ОТРИСОВКА РАСПИСАНИЯ ====================
 function renderAgenda(keepScroll = false) {
     const prevScrollTop = scheduleSection.scrollTop;
-
     const key = formatDateKey(selectedDate);
     const todayKey = formatDateKey(new Date());
     
@@ -221,45 +309,48 @@ function renderAgenda(keepScroll = false) {
     agendaWeekday.textContent = WEEKDAYS_FULL[selectedDate.getDay()];
 
     const dayEvents = events[key] || [];
-    
     const count = dayEvents.length;
     let eventWord = 'событий';
     if (count % 10 === 1 && count % 100 !== 11) eventWord = 'событие';
     else if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) eventWord = 'события';
     eventSummary.textContent = `${count} ${eventWord}`;
 
+    // Парсинг и расчет позиций с учетом наложений
     const parsedEvents = dayEvents.map(ev => {
         const [sh, sm] = ev.time.split(':').map(Number);
         const startMins = sh * 60 + sm;
-        
         const endTimeStr = ev.endTime || addHalfHourToTime(ev.time);
         const [eh, em] = endTimeStr.split(':').map(Number);
         let endMins = eh * 60 + em;
         if (endMins <= startMins) endMins += 24 * 60;
 
-        // Вычисляем стартовую строку в Grid (от 1 до 48)
         const startRow = Math.floor(startMins / 30) + 1;
-        // Вычисляем конечную строку в Grid
         const endRow = Math.ceil(endMins / 30) + 1;
-        // Сколько строк занимает событие
         const rowSpan = Math.max(1, endRow - startRow);
-
         return { ...ev, endTimeStr, startMins, endMins, startRow, rowSpan };
     });
 
     parsedEvents.sort((a, b) => a.startMins - b.startMins);
 
+    // Алгоритм вычисления наложения (Overlap) для сдвига карточек, если они в одно время
+    let maxOverlap = 1;
+    parsedEvents.forEach((ev, i) => {
+        let overlapIndex = 0;
+        for (let j = 0; j < i; j++) {
+            if (parsedEvents[j].startMins < ev.endMins && parsedEvents[j].endMins > ev.startMins) {
+                overlapIndex++;
+            }
+        }
+        ev.overlapIndex = overlapIndex;
+        if (overlapIndex >= maxOverlap) maxOverlap = overlapIndex + 1;
+    });
+
     let gridHtml = `<div class="vertical-line"></div>`;
-    
-    // Генерируем 48 строк (по 30 минут)
     for (let i = 0; i < 48; i++) {
         const timeStr = `${pad(Math.floor(i/2))}:${i % 2 === 0 ? '00' : '30'}`;
         const slotStartMin = i * 30;
         const slotEndMin = slotStartMin + 30;
-
-        const isOccupied = parsedEvents.some(ev => 
-            (ev.startMins < slotEndMin && ev.endMins > slotStartMin)
-        );
+        const isOccupied = parsedEvents.some(ev => (ev.startMins < slotEndMin && ev.endMins > slotStartMin));
         const isFormOpen = (inlineFormTime === timeStr);
 
         gridHtml += `
@@ -279,7 +370,6 @@ function renderAgenda(keepScroll = false) {
                         Добавить событие
                     </button>
                 ` : ''}
-                
                 ${isFormOpen ? `
                     <div class="inline-form">
                         <input type="text" id="inlineTitle" placeholder="Название события" autocomplete="off">
@@ -297,7 +387,6 @@ function renderAgenda(keepScroll = false) {
     let eventsHtml = '';
     parsedEvents.forEach(ev => {
         const isExpanded = expandedEvents.has(ev.id);
-        
         const hasDesc = ev.desc && ev.desc.trim().length > 0;
         const toggleBtnHtml = hasDesc ? `
             <button class="toggle-desc-btn" onclick="toggleEventExpand('${ev.id}', event)" title="Показать/скрыть описание">
@@ -305,11 +394,17 @@ function renderAgenda(keepScroll = false) {
             </button>
         ` : '';
 
-        // Карточка события теперь Grid Item
+        const color = ev.color || COLORS[0];
+        
+        // Динамический сдвиг и ширина при наложении
+        const leftOffset = ev.overlapIndex * 20; // Сдвиг вправо на 20px для каждого наложения
+        const zIndex = isExpanded ? 50 : 10 + ev.overlapIndex;
+
         eventsHtml += `
             <div class="event-card ${isExpanded ? 'expanded' : ''}" 
-                 style="grid-row: ${ev.startRow} / span ${ev.rowSpan};">
+                 style="grid-row: ${ev.startRow} / span ${ev.rowSpan}; border-left-color: ${color}; margin-left: ${15 + leftOffset}px; z-index: ${zIndex};">
                 <div class="event-card-header">
+                    ${ev.group ? `<div class="event-group-badge">${ev.group}</div>` : ''}
                     <div class="event-title-row">
                         <div class="event-title">${ev.title}</div>
                         <div class="event-actions" onclick="event.stopPropagation()">
@@ -346,8 +441,6 @@ function renderAgenda(keepScroll = false) {
         setTimeout(() => {
             const stickyHeader = document.querySelector('.agenda-header');
             const headerHeight = stickyHeader ? stickyHeader.offsetHeight : 0;
-            
-            // Прокрутка по примерной высоте (80px на 30 минут)
             if (inlineFormTime) {
                 const [h, m] = inlineFormTime.split(':').map(Number);
                 const targetTop = ((h * 60 + m) / 30) * 80;
@@ -358,7 +451,6 @@ function renderAgenda(keepScroll = false) {
                 const targetTop = (currentMinutes / 30) * 80;
                 scheduleSection.scrollTop = targetTop - headerHeight - 20;
             } else if (parsedEvents.length > 0) {
-                // Прокрутка к первому событию (приблизительно)
                 const firstEv = parsedEvents[0];
                 const targetTop = ((firstEv.startMins) / 30) * 80;
                 scheduleSection.scrollTop = targetTop - headerHeight - 20;
@@ -369,7 +461,251 @@ function renderAgenda(keepScroll = false) {
     }
 }
 
+// ==================== МОДАЛЬНЫЕ ОКНА ====================
+function openEditModal(dateKey, ev, isSeries = false) {
+    editingEventInfo = { dateKey, id: ev.id, isSeries };
+    editingSeriesId = isSeries ? ev.seriesId : null;
+    
+    evTitle.value = ev.title;
+    evDate.value = dateKey;
+    evTime.value = ev.time;
+    evEndTime.value = ev.endTime || addHalfHourToTime(ev.time);
+    evDesc.value = ev.desc || '';
+    evGroup.value = ev.group || '';
+    
+    selectedColor = ev.color || COLORS[0];
+    renderColorPicker();
+    
+    if (ev.repeatConfig) {
+        evRepeatCheckbox.checked = true;
+        document.getElementById('repeatOptions').classList.remove('hidden');
+        document.querySelectorAll('#repeatWeekdays input').forEach(cb => {
+            cb.checked = ev.repeatConfig.daysOfWeek.includes(parseInt(cb.value));
+        });
+        evRepeatCount.value = ev.repeatConfig.duration;
+        evRepeatUnit.value = ev.repeatConfig.unit;
+    } else {
+        evRepeatCheckbox.checked = false;
+        document.getElementById('repeatOptions').classList.add('hidden');
+        document.querySelectorAll('#repeatWeekdays input').forEach(cb => cb.checked = false);
+        evRepeatCount.value = 1;
+        evRepeatUnit.value = 'weeks';
+    }
+    
+    modalTitle.textContent = isSeries ? 'Редактировать серию' : 'Редактировать событие';
+    switchTab('basic');
+    modal.classList.add('active');
+}
+
+window.editEvent = (dateKey, id) => {
+    const ev = events[dateKey].find(e => e.id === id);
+    if (!ev) return;
+    
+    if (ev.seriesId) {
+        pendingSeriesAction = { action: 'edit', dateKey, id, seriesId: ev.seriesId };
+        seriesActionModal.classList.add('active');
+    } else {
+        openEditModal(dateKey, ev);
+    }
+};
+
+document.getElementById('seriesActionSingle').addEventListener('click', () => {
+    if (!pendingSeriesAction) return;
+    seriesActionModal.classList.remove('active');
+    
+    if (pendingSeriesAction.action === 'edit') {
+        const ev = events[pendingSeriesAction.dateKey].find(e => e.id === pendingSeriesAction.id);
+        // Отвязываем от серии при редактировании только одного
+        openEditModal(pendingSeriesAction.dateKey, { ...ev, seriesId: null, repeatConfig: null }); 
+    } else if (pendingSeriesAction.action === 'delete') {
+        const { dateKey, id } = pendingSeriesAction;
+        events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
+        if (events[dateKey].length === 0) delete events[dateKey];
+        saveData(events);
+        cleanUpGroups();
+        renderMonth();
+        renderAgenda(true);
+    }
+    pendingSeriesAction = null;
+});
+
+document.getElementById('seriesActionAll').addEventListener('click', () => {
+    if (!pendingSeriesAction) return;
+    seriesActionModal.classList.remove('active');
+    
+    if (pendingSeriesAction.action === 'edit') {
+        const ev = events[pendingSeriesAction.dateKey].find(e => e.id === pendingSeriesAction.id);
+        openEditModal(pendingSeriesAction.dateKey, ev, true);
+    } else if (pendingSeriesAction.action === 'delete') {
+        const { seriesId } = pendingSeriesAction;
+        for (let k in events) {
+            events[k] = events[k].filter(ev => ev.seriesId !== seriesId);
+            if (events[k].length === 0) delete events[k];
+        }
+        saveData(events);
+        cleanUpGroups();
+        renderMonth();
+        renderAgenda(true);
+    }
+    pendingSeriesAction = null;
+});
+
+document.getElementById('seriesActionCancel').addEventListener('click', () => {
+    pendingSeriesAction = null;
+    seriesActionModal.classList.remove('active');
+});
+
+window.openDeleteModal = (dateKey, id) => {
+    const ev = events[dateKey].find(e => e.id === id);
+    if (!ev) return;
+    
+    if (ev.seriesId) {
+        pendingSeriesAction = { action: 'delete', dateKey, id, seriesId: ev.seriesId };
+        seriesActionModal.classList.add('active');
+    } else {
+        pendingDeleteInfo = { dateKey, id };
+        deleteModal.classList.add('active');
+    }
+};
+
+window.closeDeleteModal = () => {
+    pendingDeleteInfo = null;
+    deleteModal.classList.remove('active');
+};
+
+window.confirmDelete = () => {
+    if (!pendingDeleteInfo) return;
+    const { dateKey, id } = pendingDeleteInfo;
+    events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
+    if (events[dateKey].length === 0) delete events[dateKey];
+    saveData(events);
+    
+    cleanUpGroups();
+    closeDeleteModal();
+    renderMonth();
+    renderAgenda(true);
+};
+
 // ==================== ОБРАБОТКА ФОРМ ====================
+document.getElementById('addBtn').addEventListener('click', () => {
+    editingEventInfo = null;
+    editingSeriesId = null;
+    modalTitle.textContent = 'Новое событие';
+    
+    evTitle.value = '';
+    evDesc.value = '';
+    evGroup.value = '';
+    evDate.value = formatDateKey(selectedDate);
+    evTime.value = '09:00';
+    evEndTime.value = '09:30';
+    
+    selectedColor = COLORS[0];
+    renderColorPicker();
+    
+    evRepeatCheckbox.checked = false;
+    document.getElementById('repeatOptions').classList.add('hidden');
+    document.querySelectorAll('#repeatWeekdays input').forEach(cb => cb.checked = false);
+    evRepeatCount.value = 1;
+    evRepeatUnit.value = 'weeks';
+    
+    switchTab('basic');
+    modal.classList.add('active');
+    setTimeout(() => evTitle.focus(), 300);
+});
+
+function closeModal() { modal.classList.remove('active'); }
+document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+eventForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    
+    const newDateKey = evDate.value;
+    if (!newDateKey) return;
+    
+    const title = evTitle.value.trim();
+    const time = evTime.value;
+    const endTime = evEndTime.value;
+    const desc = evDesc.value.trim();
+    const group = evGroup.value.trim();
+    const color = selectedColor;
+    const isRepeatEnabled = evRepeatCheckbox.checked;
+    
+    // Сохраняем группу
+    if (group && !knownGroups.includes(group)) {
+        knownGroups.push(group);
+        localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
+        updateGroupList();
+    }
+    
+    const baseEventData = { time, endTime, title, desc, group, color };
+    
+    // Удаляем старое, если это редактирование
+    if (editingSeriesId) {
+        for (let k in events) {
+            events[k] = events[k].filter(ev => ev.seriesId !== editingSeriesId);
+            if (events[k].length === 0) delete events[k];
+        }
+        editingSeriesId = null;
+    } else if (editingEventInfo) {
+        const { dateKey, id } = editingEventInfo;
+        events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
+        if (events[dateKey].length === 0) delete events[dateKey];
+        editingEventInfo = null;
+    }
+
+    // Создаем новое
+    if (isRepeatEnabled) {
+        const daysOfWeek = Array.from(document.querySelectorAll('#repeatWeekdays input:checked')).map(cb => parseInt(cb.value));
+        if (daysOfWeek.length === 0) {
+            alert('Выберите хотя бы один день недели для повторения.');
+            return;
+        }
+        
+        const duration = parseInt(evRepeatCount.value);
+        if (duration < 1 || duration > 53) {
+            alert('Длительность должна быть от 1 до 53.');
+            return;
+        }
+        
+        const repeatConfig = { daysOfWeek, duration, unit: evRepeatUnit.value };
+        const seriesId = generateId(); // Используем безопасный генератор
+        const startDate = new Date(newDateKey + 'T00:00:00');
+        
+        const generated = generateRecurringEvents(baseEventData, startDate, repeatConfig);
+        
+        generated.forEach(ev => {
+            const key = ev.dateKey;
+            delete ev.dateKey;
+            ev.id = generateId();
+            ev.seriesId = seriesId;
+            ev.repeatConfig = repeatConfig;
+            
+            if (!events[key]) events[key] = [];
+            events[key].push(ev);
+        });
+        
+    } else {
+        const newEvent = {
+            id: generateId(),
+            ...baseEventData
+        };
+        if (!events[newDateKey]) events[newDateKey] = [];
+        events[newDateKey].push(newEvent);
+    }
+    
+    saveData(events);
+    cleanUpGroups();
+    closeModal();
+    
+    selectedDate = new Date(newDateKey + 'T00:00:00');
+    currentDate = new Date(selectedDate);
+    
+    renderMonth();
+    renderAgenda();
+});
+
+// Быстрое добавление через Inline
 window.openInlineForm = (timeStr) => {
     inlineFormTime = timeStr;
     renderAgenda();
@@ -387,7 +723,6 @@ window.closeInlineForm = () => {
 window.saveInlineEvent = (dateKey, timeStr) => {
     const titleInput = document.getElementById('inlineTitle');
     const descInput = document.getElementById('inlineDesc');
-    
     const title = titleInput.value.trim();
     const desc = descInput.value.trim();
     
@@ -401,134 +736,45 @@ window.saveInlineEvent = (dateKey, timeStr) => {
     
     if (!events[dateKey]) events[dateKey] = [];
     events[dateKey].push({
-        id: Date.now().toString(),
+        id: generateId(),
         time: timeStr,
         endTime: endTime,
         title: title,
-        desc: desc
+        desc: desc,
+        color: COLORS[0] // Дефолтный цвет
     });
     
     saveData(events);
     inlineFormTime = null;
-    
     renderMonth(); 
     renderAgenda(true);
 };
 
 window.openSmallAddModal = (timeStr) => {
     editingEventInfo = null;
+    editingSeriesId = null;
     modalTitle.textContent = 'Новое событие';
     
     evTitle.value = '';
     evDesc.value = '';
+    evGroup.value = '';
     evDate.value = formatDateKey(selectedDate);
     evTime.value = timeStr;
     evEndTime.value = addHalfHourToTime(timeStr);
     
+    selectedColor = COLORS[0];
+    renderColorPicker();
+    
+    evRepeatCheckbox.checked = false;
+    document.getElementById('repeatOptions').classList.add('hidden');
+    document.querySelectorAll('#repeatWeekdays input').forEach(cb => cb.checked = false);
+    evRepeatCount.value = 1;
+    evRepeatUnit.value = 'weeks';
+    
+    switchTab('basic');
     modal.classList.add('active');
     setTimeout(() => evTitle.focus(), 300);
 };
-
-document.getElementById('addBtn').addEventListener('click', () => {
-    editingEventInfo = null;
-    modalTitle.textContent = 'Новое событие';
-    
-    evTitle.value = '';
-    evDesc.value = '';
-    evDate.value = formatDateKey(selectedDate);
-    evTime.value = '09:00';
-    evEndTime.value = '09:30';
-    
-    modal.classList.add('active');
-    setTimeout(() => evTitle.focus(), 300);
-});
-
-window.editEvent = (dateKey, id) => {
-    const ev = events[dateKey].find(e => e.id === id);
-    if (!ev) return;
-    
-    editingEventInfo = { dateKey, id };
-    modalTitle.textContent = 'Редактировать событие';
-    
-    evTitle.value = ev.title;
-    evDate.value = dateKey;
-    evTime.value = ev.time;
-    evEndTime.value = ev.endTime || addHalfHourToTime(ev.time); 
-    evDesc.value = ev.desc || '';
-    
-    modal.classList.add('active');
-};
-
-function closeModal() { modal.classList.remove('active'); }
-
-// МОДАЛЬНОЕ ОКНО УДАЛЕНИЯ
-window.openDeleteModal = (dateKey, id) => {
-    pendingDeleteInfo = { dateKey, id };
-    deleteModal.classList.add('active');
-};
-
-window.closeDeleteModal = () => {
-    pendingDeleteInfo = null;
-    deleteModal.classList.remove('active');
-};
-
-window.confirmDelete = () => {
-    if (!pendingDeleteInfo) return;
-    
-    const { dateKey, id } = pendingDeleteInfo;
-    events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
-    if (events[dateKey].length === 0) delete events[dateKey];
-    saveData(events);
-    
-    closeDeleteModal();
-    renderMonth();
-    renderAgenda(true);
-};
-
-document.getElementById('closeModalBtn').addEventListener('click', closeModal);
-modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-
-eventForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    
-    const newDateKey = evDate.value;
-    if (!newDateKey) return;
-    
-    const eventData = {
-        time: evTime.value,
-        endTime: evEndTime.value,
-        title: evTitle.value.trim(),
-        desc: evDesc.value.trim()
-    };
-
-    if (editingEventInfo) {
-        events[editingEventInfo.dateKey] = events[editingEventInfo.dateKey].filter(ev => ev.id !== editingEventInfo.id);
-        if (events[editingEventInfo.dateKey].length === 0) delete events[editingEventInfo.dateKey];
-        
-        if (!events[newDateKey]) events[newDateKey] = [];
-        events[newDateKey].push({
-            id: editingEventInfo.id,
-            ...eventData
-        });
-        
-        editingEventInfo = null;
-    } else {
-        if (!events[newDateKey]) events[newDateKey] = [];
-        events[newDateKey].push({
-            id: Date.now().toString(),
-            ...eventData
-        });
-    }
-    
-    saveData(events);
-    closeModal();
-    
-    selectedDate = new Date(newDateKey + 'T00:00:00'); 
-    currentDate = new Date(selectedDate);
-    
-    renderMonth();
-    renderAgenda();
-});
 
 // ==================== ВЫБОР МЕСЯЦА ====================
 function openMonthPicker() {
@@ -540,22 +786,18 @@ function openMonthPicker() {
 function updateMonthPickerUI() {
     pickerYearLabel.textContent = pickerDate.getFullYear();
     pickerMonthsGrid.innerHTML = '';
-    
     MONTHS_RU.forEach((monthName, index) => {
         const btn = document.createElement('button');
         btn.className = 'picker-month-item';
         if (index === pickerDate.getMonth()) btn.classList.add('active');
         btn.textContent = monthName;
-        
         btn.addEventListener('click', () => {
             currentDate = new Date(pickerDate.getFullYear(), index, 1);
             renderMonth();
             closeMonthPicker();
         });
-        
         pickerMonthsGrid.appendChild(btn);
     });
-
     jumpToDateInput.value = formatDateKey(pickerDate);
 }
 
@@ -563,14 +805,8 @@ function closeMonthPicker() { monthPickerModal.classList.remove('active'); }
 
 document.getElementById('monthPickerBtn').addEventListener('click', openMonthPicker);
 document.getElementById('closeMonthPickerBtn').addEventListener('click', closeMonthPicker);
-document.getElementById('pickerPrevYear').addEventListener('click', () => {
-    pickerDate.setFullYear(pickerDate.getFullYear() - 1);
-    updateMonthPickerUI();
-});
-document.getElementById('pickerNextYear').addEventListener('click', () => {
-    pickerDate.setFullYear(pickerDate.getFullYear() + 1);
-    updateMonthPickerUI();
-});
+document.getElementById('pickerPrevYear').addEventListener('click', () => { pickerDate.setFullYear(pickerDate.getFullYear() - 1); updateMonthPickerUI(); });
+document.getElementById('pickerNextYear').addEventListener('click', () => { pickerDate.setFullYear(pickerDate.getFullYear() + 1); updateMonthPickerUI(); });
 
 jumpToDateInput.addEventListener('change', (e) => {
     const val = e.target.value;
@@ -622,5 +858,6 @@ document.getElementById('todayBtn').addEventListener('click', () => {
 viewToggleBtn.textContent = isCalendarExpanded ? 'Расписание' : 'Календарь';
 selectedDate = new Date();
 currentDate = new Date();
+updateGroupList();
 renderMonth();
 renderAgenda();
