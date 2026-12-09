@@ -389,7 +389,7 @@ body {
     border-radius: 14px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
     border: 1px solid #cbd5e1;
-    border-left: 6px solid #00b4d8; /* Цвет по умолчанию, переопределяется в JS */
+    border-left: 6px solid #00b4d8;
     z-index: 10;
     pointer-events: auto;
     overflow: hidden;
@@ -615,6 +615,57 @@ body {
     transition: background 0.2s;
 }
 .submit-btn:hover { background: var(--dark-btn-hover); }
+
+/* ==================== КАСТОМНЫЙ ВЫПАДАЮЩИЙ СПИСОК ГРУПП ==================== */
+.custom-dropdown-arrow {
+    position: absolute;
+    right: 12px;
+    top: 38px; /* Выравнивание по центру инпута */
+    cursor: pointer;
+    color: var(--secondary-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s;
+}
+.custom-dropdown-arrow:hover {
+    color: var(--primary-text);
+}
+
+.custom-dropdown-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--card-bg);
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    margin-top: 4px;
+    max-height: 150px;
+    overflow-y: auto;
+    z-index: 200; /* Высокий z-index, чтобы перекрывать другие элементы */
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.dropdown-item {
+    padding: 10px 12px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: background 0.2s;
+    color: var(--primary-text);
+}
+
+.dropdown-item:hover {
+    background: var(--accent-color);
+}
+
+.dropdown-empty {
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--secondary-text);
+    text-align: center;
+}
 
 /* Выбор месяца/года */
 .picker-year-nav { display: flex; justify-content: center; align-items: center; gap: 20px; margin-bottom: 20px; font-size: 18px; font-weight: 800; }
