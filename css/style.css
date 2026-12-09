@@ -364,7 +364,7 @@ body {
     width: 100%;
     box-shadow: 0 4px 12px rgba(0,0,0,0.15);
     position: relative;
-    z-index: 30; /* Поднимаем форму над карточками */
+    z-index: 30; 
 }
 
 .inline-form input, .inline-form textarea {
@@ -437,7 +437,7 @@ body {
     font-weight: 800;
     padding: 2px 6px;
     border-radius: 4px;
-    margin-top: 6px; /* Отступ сверху, так как он теперь под названием */
+    margin-top: 6px; 
     margin-bottom: 4px;
     text-transform: uppercase;
     width: fit-content;
@@ -667,6 +667,7 @@ body {
     box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
+/* Обновленный элемент списка с цветовой точкой */
 .dropdown-item {
     padding: 10px 12px;
     cursor: pointer;
@@ -674,10 +675,21 @@ body {
     font-weight: 500;
     transition: background 0.2s;
     color: var(--primary-text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .dropdown-item:hover {
     background: var(--accent-color);
+}
+
+/* Точка цвета группы в списке */
+.dropdown-color-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
 }
 
 .dropdown-empty {
