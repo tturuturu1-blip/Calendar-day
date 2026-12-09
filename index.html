@@ -11,8 +11,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     
-    <!-- ?v=5 для сброса кеша -->
-    <link rel="stylesheet" href="css/style.css?v=5">
+    <!-- ?v=6 для сброса кеша -->
+    <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
     <div class="app-container">
@@ -103,11 +103,17 @@
                             <input type="time" id="evEndTime" required>
                         </div>
                     </div>
-                    <div class="input-group">
+                    
+                    <!-- КАСТОМНЫЙ ВЫПАДАЮЩИЙ СПИСОК ГРУПП -->
+                    <div class="input-group" style="position: relative;">
                         <label>Группа (необязательно)</label>
-                        <input type="text" id="evGroup" list="groupList" placeholder="Работа, Учеба..." autocomplete="off">
-                        <datalist id="groupList"></datalist>
+                        <input type="text" id="evGroup" placeholder="Работа, Учеба..." autocomplete="off" style="padding-right: 32px;">
+                        <div class="custom-dropdown-arrow" id="groupArrow">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </div>
+                        <div class="custom-dropdown-menu hidden" id="groupDropdownMenu"></div>
                     </div>
+
                     <div class="input-group">
                         <label>Цвет события</label>
                         <div class="color-picker" id="colorPicker"></div>
@@ -207,7 +213,7 @@
         </div>
     </div>
 
-    <!-- ?v=5 для сброса кеша -->
-    <script src="js/app.js?v=5"></script>
+    <!-- ?v=6 для сброса кеша -->
+    <script src="js/app.js?v=6"></script>
 </body>
 </html>
