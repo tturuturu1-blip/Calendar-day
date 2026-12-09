@@ -784,3 +784,15 @@ body {
     outline: none;
 }
 .picker-jump-section input:focus { border-color: var(--dark-border); }
+
+/* Индикатор количества событий в стопке (1/n) */
+.cluster-indicator {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--secondary-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px; /* Фиксированная ширина, чтобы стрелки не прыгали */
+    text-align: center;
+}
