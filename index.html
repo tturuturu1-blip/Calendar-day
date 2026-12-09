@@ -5,22 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Mobile Calendar</title>
     
-    <!-- ИКОНКА САЙТА -->
     <link rel="icon" type="image/png" href="icon.png">
-
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     
-    <!-- ?v=6 для сброса кеша -->
-    <link rel="stylesheet" href="css/style.css?v=6">
+    <!-- Обновили версию до v=7 для сброса кеша -->
+    <link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
     <div class="app-container">
         
-        <!-- ==================== ЭКРАН: КАЛЕНДАРЬ + РАСПИСАНИЕ ==================== -->
         <section class="view active">
-            
-            <!-- ФИКСИРОВАННАЯ ВЕРХНЯЯ ЧАСТЬ (Календарь) -->
             <div class="calendar-fixed-part">
                 <header class="app-header">
                     <div class="header-left">
@@ -45,7 +40,6 @@
                 <div class="days-grid" id="daysGrid"></div>
             </div>
 
-            <!-- ПРОКРУЧИВАЕМАЯ НИЖНЯЯ ЧАСТЬ (Расписание) -->
             <div class="schedule-section" id="scheduleSection">
                 <div class="agenda-header">
                     <div class="date-info">
@@ -60,8 +54,6 @@
                         <span class="event-count" id="eventSummary">0 событий</span>
                     </div>
                 </div>
-
-                <!-- Вертикальный таймлайн -->
                 <div class="timeline-wrapper" id="timelineWrapper"></div>
             </div>
         </section>
@@ -76,14 +68,12 @@
                 <button class="close-modal-btn" id="closeModalBtn">&times;</button>
             </div>
             
-            <!-- Вкладки -->
             <div class="tabs">
                 <button type="button" class="tab-btn active" id="tabBtnBasic">Основное</button>
                 <button type="button" class="tab-btn" id="tabBtnRepeat">Повторение</button>
             </div>
 
             <form id="eventForm">
-                <!-- ВКЛАДКА: ОСНОВНОЕ -->
                 <div class="tab-pane active" id="tabPaneBasic">
                     <div class="input-group">
                         <label>Название</label>
@@ -104,7 +94,6 @@
                         </div>
                     </div>
                     
-                    <!-- КАСТОМНЫЙ ВЫПАДАЮЩИЙ СПИСОК ГРУПП -->
                     <div class="input-group" style="position: relative;">
                         <label>Группа (необязательно)</label>
                         <input type="text" id="evGroup" placeholder="Работа, Учеба..." autocomplete="off" style="padding-right: 32px;">
@@ -124,7 +113,6 @@
                     </div>
                 </div>
 
-                <!-- ВКЛАДКА: ПОВТОРЕНИЕ -->
                 <div class="tab-pane" id="tabPaneRepeat">
                     <div class="checkbox-group" style="margin-bottom: 16px;">
                         <label class="checkbox-label" style="display: flex; align-items: center; gap: 8px; font-weight: 700;">
@@ -188,7 +176,6 @@
         </div>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО: ПОДТВЕРЖДЕНИЕ УДАЛЕНИЯ ОДИНОЧНОГО СОБЫТИЯ -->
     <div class="modal-overlay" id="deleteModal">
         <div class="modal-content" style="padding: 24px; text-align: center;">
             <h3 style="margin-bottom: 10px; font-size: 18px;">Удалить событие?</h3>
@@ -200,7 +187,6 @@
         </div>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО: ДЕЙСТВИЕ С СЕРИЕЙ (Вариант Б) -->
     <div class="modal-overlay" id="seriesActionModal">
         <div class="modal-content" style="padding: 24px; text-align: center;">
             <h3 style="margin-bottom: 10px; font-size: 18px;">Это повторяющееся событие</h3>
@@ -213,7 +199,7 @@
         </div>
     </div>
 
-    <!-- ?v=6 для сброса кеша -->
-    <script src="js/app.js?v=6"></script>
+    <!-- Обновили версию до v=7 -->
+    <script src="js/app.js?v=7"></script>
 </body>
 </html>
