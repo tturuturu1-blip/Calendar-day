@@ -1,32 +1,35 @@
 // ==================== КОНФИГУРАЦИЯ И ШИФРОВАНИЕ ====================
 const STORAGE_KEY = 'encrypted_calendar_data_v1';
 const GROUPS_KEY = 'calendar_groups';
+const BIRTHDAYS_KEY = 'encrypted_birthdays_v1'; // Отдельный ключ для ДР
 const SECRET_KEY = 'MySuperSecretKey_For_LocalCalendar_2024'; 
 
 const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2, 7);
 
-function loadData() {
-    const encrypted = localStorage.getItem(STORAGE_KEY);
-    if (!encrypted) return {};
+function loadData(key) {
+    const encrypted = localStorage.getItem(key);
+    if (!encrypted) return null;
     try {
         const bytes = CryptoJS.AES.decrypt(encrypted, SECRET_KEY);
         const decryptedStr = bytes.toString(CryptoJS.enc.Utf8);
-        return JSON.parse(decryptedStr) || {};
+        return JSON.parse(decryptedStr);
     } catch (e) {
         console.error('Ошибка дешифровки данных', e);
-        return {};
+        return null;
     }
 }
 
-function saveData(data) {
+function saveData(key, data) {
     const jsonStr = JSON.stringify(data);
     const encrypted = CryptoJS.AES.encrypt(jsonStr, SECRET_KEY).toString();
-    localStorage.setItem(STORAGE_KEY, encrypted);
+    localStorage.setItem(key, encrypted);
 }
 
 // ==================== СОСТОЯНИЕ ====================
-let events = loadData();
+let events = loadData(STORAGE_KEY) || {};
+let birthdays = loadData(BIRTHDAYS_KEY) || []; // Массив объектов { id, name, date, desc }
 
+// Загружаем группы как объект {name: color}
 let knownGroups = {};
 try {
     const parsedGroups = JSON.parse(localStorage.getItem(GROUPS_KEY));
@@ -58,6 +61,7 @@ let selectedColor = COLORS[0];
 // ==================== УТИЛИТЫ ДАТ ====================
 const pad = n => String(n).padStart(2, '0');
 const formatDateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const formatMonthDayKey = (d) => `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // Для сравнения ДР
 const MONTHS_RU = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const MONTHS_SHORT = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
 const MONTHS_GENITIVE = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
@@ -121,9 +125,15 @@ const eventSummary = document.getElementById('eventSummary');
 const scheduleSection = document.getElementById('scheduleSection');
 const timelineWrapper = document.getElementById('timelineWrapper');
 
+// Элементы бейджа ДР
+const birthdayBadge = document.getElementById('birthdayBadge');
+const birthdayNames = document.getElementById('birthdayNames');
+
 const modal = document.getElementById('modal');
 const modalTitle = document.getElementById('modalTitle');
 const eventForm = document.getElementById('eventForm');
+
+// Элементы формы события
 const evTitle = document.getElementById('evTitle');
 const evDate = document.getElementById('evDate');
 const evTime = document.getElementById('evTime');
@@ -134,11 +144,33 @@ const evRepeatCheckbox = document.getElementById('evRepeatCheckbox');
 const evRepeatCount = document.getElementById('evRepeatCount');
 const evRepeatUnit = document.getElementById('evRepeatUnit');
 
+// Элементы формы ДР
+const bdName = document.getElementById('bdName');
+const bdDate = document.getElementById('bdDate');
+const bdDesc = document.getElementById('bdDesc');
+
 const deleteModal = document.getElementById('deleteModal');
 const seriesActionModal = document.getElementById('seriesActionModal');
 
 const groupArrow = document.getElementById('groupArrow');
 const groupDropdownMenu = document.getElementById('groupDropdownMenu');
+
+// ==================== ЛОГИКА ВКЛАДОК ====================
+window.switchTab = (tab) => {
+    if (tab === 'event') {
+        document.getElementById('tabBtnEvent').classList.add('active');
+        document.getElementById('tabBtnBirthday').classList.remove('active');
+        document.getElementById('tabPaneEvent').classList.add('active');
+        document.getElementById('tabPaneBirthday').classList.remove('active');
+    } else {
+        document.getElementById('tabBtnEvent').classList.remove('active');
+        document.getElementById('tabBtnBirthday').classList.add('active');
+        document.getElementById('tabPaneEvent').classList.remove('active');
+        document.getElementById('tabPaneBirthday').classList.add('active');
+    }
+};
+document.getElementById('tabBtnEvent').addEventListener('click', () => switchTab('event'));
+document.getElementById('tabBtnBirthday').addEventListener('click', () => switchTab('birthday'));
 
 // ==================== КАСТОМНЫЙ ДРОПДАУН ГРУПП ====================
 function renderGroupDropdown(targetMenu, isInline = false) {
@@ -259,6 +291,14 @@ function generateDayCellHTML(dateObj, todayKey, selectedKey) {
     if (key === selectedKey) classes += ' selected';
     
     const dayEvents = events[key] || [];
+    
+    // Проверяем, есть ли ДР в этот день (сравниваем MM-DD)
+    const mmdd = formatMonthDayKey(dateObj);
+    const hasBirthday = birthdays.some(b => {
+        const bDate = new Date(b.date + 'T00:00:00');
+        return formatMonthDayKey(bDate) === mmdd;
+    });
+
     let dotsHtml = '<div class="dots-container">';
     const numDots = Math.min(dayEvents.length, 3);
     
@@ -266,8 +306,14 @@ function generateDayCellHTML(dateObj, todayKey, selectedKey) {
         const c = dayEvents[j].color || COLORS[0];
         dotsHtml += `<div class="dot" style="background-color: ${c}"></div>`;
     }
+    
+    // Если есть ДР, можно добавить фиолетовую точку (или иконку, но точка проще в сетке)
+    if (hasBirthday) {
+        dotsHtml += `<div class="dot" style="background-color: #ec4899"></div>`; // Розовая точка для ДР
+    }
+    
     dotsHtml += '</div>';
-    if (dayEvents.length === 0) dotsHtml = '<div class="dots-container"></div>';
+    if (dayEvents.length === 0 && !hasBirthday) dotsHtml = '<div class="dots-container"></div>';
 
     return `
         <div class="${classes}" data-date="${key}">
@@ -384,6 +430,25 @@ function renderAgenda(keepScroll = false) {
     selectedMonth.textContent = MONTHS_GENITIVE[selectedDate.getMonth()];
     agendaWeekday.textContent = WEEKDAYS_FULL[selectedDate.getDay()];
 
+    // ==================== ЛОГИКА ОТОБРАЖЕНИЯ ДНЕЙ РОЖДЕНИЯ ====================
+    const mmdd = formatMonthDayKey(selectedDate);
+    const todayBirthdays = birthdays.filter(b => {
+        const bDate = new Date(b.date + 'T00:00:00');
+        return formatMonthDayKey(bDate) === mmdd;
+    });
+
+    if (todayBirthdays.length > 0) {
+        const names = todayBirthdays.map(b => b.name).join(' • ');
+        birthdayNames.textContent = names;
+        birthdayBadge.classList.remove('hidden');
+        // Сохраняем ID первого ДР, чтобы при клике можно было открыть его на редактирование
+        birthdayBadge.dataset.birthdayId = todayBirthdays[0].id; 
+    } else {
+        birthdayBadge.classList.add('hidden');
+        birthdayBadge.dataset.birthdayId = '';
+    }
+
+    // ==================== ОТРИСОВКА СОБЫТИЙ ====================
     const dayEvents = events[key] || [];
     const count = dayEvents.length;
     let eventWord = 'событий';
@@ -391,6 +456,7 @@ function renderAgenda(keepScroll = false) {
     else if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) eventWord = 'события';
     eventSummary.textContent = `${count} ${eventWord}`;
 
+    // ... (дальнейший код парсинга и отрисовки событий остается без изменений) ...
     const parsedEvents = dayEvents.map(ev => {
         const [sh, sm] = ev.time.split(':').map(Number);
         const startMins = sh * 60 + sm;
@@ -579,6 +645,31 @@ function renderAgenda(keepScroll = false) {
     }
 }
 
+// ==================== УПРАВЛЕНИЕ ДНЯМИ РОЖДЕНИЯ ====================
+// При клике на бейдж открываем модалку с заполненными данными ДР
+window.editBirthdayFromBadge = () => {
+    const id = birthdayBadge.dataset.birthdayId;
+    if (!id) return;
+    
+    const bd = birthdays.find(b => b.id === id);
+    if (!bd) return;
+
+    // Открываем форму
+    modalTitle.textContent = 'Редактировать День Рождения';
+    switchTab('birthday');
+    
+    // Заполняем поля
+    bdName.value = bd.name;
+    bdDate.value = bd.date;
+    bdDesc.value = bd.desc || '';
+    
+    // Меняем поведение формы (через глобальный флаг)
+    editingEventInfo = { isBirthday: true, id: bd.id };
+    editingSeriesId = null;
+    
+    modal.classList.add('active');
+};
+
 // ==================== МОДАЛЬНЫЕ ОКНА ====================
 function openEditModal(dateKey, ev, isSeries = false) {
     groupDropdownMenu.classList.add('hidden');
@@ -613,6 +704,7 @@ function openEditModal(dateKey, ev, isSeries = false) {
     }
     
     modalTitle.textContent = isSeries ? 'Редактировать серию' : 'Редактировать событие';
+    switchTab('event');
     modal.classList.add('active');
 }
 
@@ -639,7 +731,7 @@ document.getElementById('seriesActionSingle').addEventListener('click', () => {
         const { dateKey, id } = pendingSeriesAction;
         events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
         if (events[dateKey].length === 0) delete events[dateKey];
-        saveData(events);
+        saveData(STORAGE_KEY, events);
         renderMonth();
         renderAgenda(true);
     }
@@ -659,7 +751,7 @@ document.getElementById('seriesActionAll').addEventListener('click', () => {
             events[k] = events[k].filter(ev => ev.seriesId !== seriesId);
             if (events[k].length === 0) delete events[k];
         }
-        saveData(events);
+        saveData(STORAGE_KEY, events);
         renderMonth();
         renderAgenda(true);
     }
@@ -679,7 +771,7 @@ window.openDeleteModal = (dateKey, id) => {
         pendingSeriesAction = { action: 'delete', dateKey, id, seriesId: ev.seriesId };
         seriesActionModal.classList.add('active');
     } else {
-        pendingDeleteInfo = { dateKey, id };
+        pendingDeleteInfo = { dateKey, id, isBirthday: false };
         deleteModal.classList.add('active');
     }
 };
@@ -691,10 +783,16 @@ window.closeDeleteModal = () => {
 
 window.confirmDelete = () => {
     if (!pendingDeleteInfo) return;
-    const { dateKey, id } = pendingDeleteInfo;
-    events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
-    if (events[dateKey].length === 0) delete events[dateKey];
-    saveData(events);
+    
+    if (pendingDeleteInfo.isBirthday) {
+        birthdays = birthdays.filter(b => b.id !== pendingDeleteInfo.id);
+        saveData(BIRTHDAYS_KEY, birthdays);
+    } else {
+        const { dateKey, id } = pendingDeleteInfo;
+        events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
+        if (events[dateKey].length === 0) delete events[dateKey];
+        saveData(STORAGE_KEY, events);
+    }
     
     closeDeleteModal();
     renderMonth();
@@ -709,22 +807,27 @@ document.getElementById('addBtn').addEventListener('click', () => {
     editingSeriesId = null;
     modalTitle.textContent = 'Новое событие';
     
+    // Очистка события
     evTitle.value = '';
     evDesc.value = '';
     evGroupInput.value = '';
     evDate.value = formatDateKey(selectedDate);
     evTime.value = '09:00';
     evEndTime.value = '09:30';
-    
     selectedColor = COLORS[0];
     renderColorPicker();
-    
     evRepeatCheckbox.checked = false;
     document.getElementById('repeatOptions').classList.add('hidden');
     document.querySelectorAll('#repeatWeekdays input').forEach(cb => cb.checked = false);
     evRepeatCount.value = 1;
     evRepeatUnit.value = 'weeks';
     
+    // Очистка ДР
+    bdName.value = '';
+    bdDate.value = formatDateKey(selectedDate);
+    bdDesc.value = '';
+    
+    switchTab('event');
     modal.classList.add('active');
     setTimeout(() => evTitle.focus(), 300);
 });
@@ -736,85 +839,127 @@ modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); }
 eventForm.addEventListener('submit', (e) => {
     e.preventDefault();
     
-    const newDateKey = evDate.value;
-    if (!newDateKey) return;
-    
-    const title = evTitle.value.trim();
-    const time = evTime.value;
-    const endTime = evEndTime.value;
-    const desc = evDesc.value.trim();
-    const group = evGroupInput.value.trim();
-    const color = selectedColor;
-    const isRepeatEnabled = evRepeatCheckbox.checked;
-    
-    if (group) {
-        knownGroups[group] = color;
-        localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
-        renderGroupDropdown(groupDropdownMenu, false);
-    }
-    
-    const baseEventData = { time, endTime, title, desc, group, color };
-    
-    if (editingSeriesId) {
-        for (let k in events) {
-            events[k] = events[k].filter(ev => ev.seriesId !== editingSeriesId);
-            if (events[k].length === 0) delete events[k];
-        }
-        editingSeriesId = null;
-    } else if (editingEventInfo) {
-        const { dateKey, id } = editingEventInfo;
-        events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
-        if (events[dateKey].length === 0) delete events[dateKey];
-        editingEventInfo = null;
-    }
+    const isBirthdayTab = document.getElementById('tabBtnBirthday').classList.contains('active');
 
-    if (isRepeatEnabled) {
-        const daysOfWeek = Array.from(document.querySelectorAll('#repeatWeekdays input:checked')).map(cb => parseInt(cb.value));
-        if (daysOfWeek.length === 0) {
-            alert('Выберите хотя бы один день недели для повторения.');
+    if (isBirthdayTab) {
+        // СОХРАНЕНИЕ ДНЯ РОЖДЕНИЯ
+        const name = bdName.value.trim();
+        const date = bdDate.value;
+        const desc = bdDesc.value.trim();
+
+        if (!name || !date) {
+            alert('Пожалуйста, заполните имя и дату рождения.');
             return;
         }
-        
-        const duration = parseInt(evRepeatCount.value);
-        if (duration < 1 || duration > 53) {
-            alert('Длительность должна быть от 1 до 53.');
-            return;
+
+        if (editingEventInfo && editingEventInfo.isBirthday) {
+            // Редактирование
+            const index = birthdays.findIndex(b => b.id === editingEventInfo.id);
+            if (index !== -1) {
+                birthdays[index] = { id: editingEventInfo.id, name, date, desc };
+            }
+        } else {
+            // Создание
+            birthdays.push({ id: generateId(), name, date, desc });
         }
+
+        saveData(BIRTHDAYS_KEY, birthdays);
+        closeModal();
         
-        const repeatConfig = { daysOfWeek, duration, unit: evRepeatUnit.value };
-        const seriesId = generateId();
-        const startDate = new Date(newDateKey + 'T00:00:00');
+        // Обновляем дату на выбранную в ДР
+        selectedDate = new Date(date + 'T00:00:00');
+        currentDate = new Date(selectedDate);
         
-        const generated = generateRecurringEvents(baseEventData, startDate, repeatConfig);
-        
-        generated.forEach(ev => {
-            const key = ev.dateKey;
-            delete ev.dateKey;
-            ev.id = generateId();
-            ev.seriesId = seriesId;
-            ev.repeatConfig = repeatConfig;
-            
-            if (!events[key]) events[key] = [];
-            events[key].push(ev);
-        });
-        
+        renderMonth();
+        renderAgenda();
+
     } else {
-        const newEvent = {
-            id: generateId(),
-            ...baseEventData
-        };
-        if (!events[newDateKey]) events[newDateKey] = [];
-        events[newDateKey].push(newEvent);
+        // СОХРАНЕНИЕ СОБЫТИЯ
+        const newDateKey = evDate.value;
+        if (!newDateKey) return;
+        
+        const title = evTitle.value.trim();
+        if (!title) {
+            alert('Пожалуйста, введите название события.');
+            return;
+        }
+
+        const time = evTime.value;
+        const endTime = evEndTime.value;
+        const desc = evDesc.value.trim();
+        const group = evGroupInput.value.trim();
+        const color = selectedColor;
+        const isRepeatEnabled = evRepeatCheckbox.checked;
+        
+        if (group) {
+            knownGroups[group] = color;
+            localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
+            renderGroupDropdown(groupDropdownMenu, false);
+        }
+        
+        const baseEventData = { time, endTime, title, desc, group, color };
+        
+        if (editingSeriesId) {
+            for (let k in events) {
+                events[k] = events[k].filter(ev => ev.seriesId !== editingSeriesId);
+                if (events[k].length === 0) delete events[k];
+            }
+            editingSeriesId = null;
+        } else if (editingEventInfo) {
+            const { dateKey, id } = editingEventInfo;
+            events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
+            if (events[dateKey].length === 0) delete events[dateKey];
+            editingEventInfo = null;
+        }
+
+        if (isRepeatEnabled) {
+            const daysOfWeek = Array.from(document.querySelectorAll('#repeatWeekdays input:checked')).map(cb => parseInt(cb.value));
+            if (daysOfWeek.length === 0) {
+                alert('Выберите хотя бы один день недели для повторения.');
+                return;
+            }
+            
+            const duration = parseInt(evRepeatCount.value);
+            if (duration < 1 || duration > 53) {
+                alert('Длительность должна быть от 1 до 53.');
+                return;
+            }
+            
+            const repeatConfig = { daysOfWeek, duration, unit: evRepeatUnit.value };
+            const seriesId = generateId();
+            const startDate = new Date(newDateKey + 'T00:00:00');
+            
+            const generated = generateRecurringEvents(baseEventData, startDate, repeatConfig);
+            
+            generated.forEach(ev => {
+                const key = ev.dateKey;
+                delete ev.dateKey;
+                ev.id = generateId();
+                ev.seriesId = seriesId;
+                ev.repeatConfig = repeatConfig;
+                
+                if (!events[key]) events[key] = [];
+                events[key].push(ev);
+            });
+            
+        } else {
+            const newEvent = {
+                id: generateId(),
+                ...baseEventData
+            };
+            if (!events[newDateKey]) events[newDateKey] = [];
+            events[newDateKey].push(newEvent);
+        }
+        
+        saveData(STORAGE_KEY, events);
+        closeModal();
+        
+        selectedDate = new Date(newDateKey + 'T00:00:00');
+        currentDate = new Date(selectedDate);
+        
+        renderMonth();
+        renderAgenda();
     }
-    
-    saveData(events);
-    closeModal();
-    
-    selectedDate = new Date(newDateKey + 'T00:00:00');
-    currentDate = new Date(selectedDate);
-    
-    renderMonth();
-    renderAgenda();
 });
 
 // Быстрое добавление через Inline
@@ -873,7 +1018,7 @@ window.saveInlineEvent = (dateKey, timeStr) => {
         color: eventColor
     });
     
-    saveData(events);
+    saveData(STORAGE_KEY, events);
     inlineFormTime = null;
     appContainer.classList.remove('inline-form-active');
     renderMonth(); 
@@ -903,6 +1048,12 @@ window.openSmallAddModal = (timeStr) => {
     evRepeatCount.value = 1;
     evRepeatUnit.value = 'weeks';
     
+    // Очистка ДР
+    bdName.value = '';
+    bdDate.value = formatDateKey(selectedDate);
+    bdDesc.value = '';
+
+    switchTab('event');
     modal.classList.add('active');
     setTimeout(() => evTitle.focus(), 300);
 };
