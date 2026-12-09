@@ -9,8 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     
-    <!-- Обновили версию до v=8 -->
-    <link rel="stylesheet" href="css/style.css?v=8">
+    <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
     <div class="app-container">
@@ -60,7 +59,7 @@
 
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО: ДОБАВЛЕНИЕ/РЕДАКТИРОВАНИЕ -->
+    <!-- МОДАЛЬНОЕ ОКНО: ДОБАВЛЕНИЕ/РЕДАКТИРОВАНИЕ (БЕЗ ВКЛАДОК) -->
     <div class="modal-overlay" id="modal">
         <div class="modal-content">
             <div class="modal-header">
@@ -68,85 +67,77 @@
                 <button class="close-modal-btn" id="closeModalBtn">&times;</button>
             </div>
             
-            <div class="tabs">
-                <button type="button" class="tab-btn active" id="tabBtnBasic">Основное</button>
-                <button type="button" class="tab-btn" id="tabBtnRepeat">Повторение</button>
-            </div>
-
             <form id="eventForm">
-                <div class="tab-pane active" id="tabPaneBasic">
+                <div class="input-group">
+                    <label>Название</label>
+                    <input type="text" id="evTitle" required placeholder="Например: Встреча">
+                </div>
+                <div class="input-group">
+                    <label>Дата</label>
+                    <input type="date" id="evDate" required>
+                </div>
+                <div class="input-row">
                     <div class="input-group">
-                        <label>Название</label>
-                        <input type="text" id="evTitle" required placeholder="Например: Встреча">
+                        <label>Время начала</label>
+                        <input type="time" id="evTime" required>
                     </div>
                     <div class="input-group">
-                        <label>Дата</label>
-                        <input type="date" id="evDate" required>
+                        <label>Время окончания</label>
+                        <input type="time" id="evEndTime" required>
+                    </div>
+                </div>
+                
+                <div class="input-group" style="position: relative;">
+                    <label>Группа (необязательно)</label>
+                    <input type="text" id="evGroup" placeholder="Работа, Учеба..." autocomplete="off" style="padding-right: 32px;">
+                    <div class="custom-dropdown-arrow" id="groupArrow">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </div>
+                    <div class="custom-dropdown-menu hidden" id="groupDropdownMenu"></div>
+                </div>
+
+                <div class="input-group">
+                    <label>Цвет группы</label>
+                    <div class="color-picker" id="colorPicker"></div>
+                </div>
+                <div class="input-group">
+                    <label>Описание</label>
+                    <textarea id="evDesc" placeholder="Детали события..."></textarea>
+                </div>
+
+                <!-- БЛОК ПОВТОРЕНИЯ -->
+                <div class="checkbox-group" style="margin-bottom: 16px; border-top: 1px solid #cbd5e1; padding-top: 16px;">
+                    <label class="checkbox-label" style="display: flex; align-items: center; gap: 8px; font-weight: 700;">
+                        <input type="checkbox" id="evRepeatCheckbox" style="width: 18px; height: 18px; cursor: pointer;">
+                        Повторять событие
+                    </label>
+                </div>
+                
+                <div id="repeatOptions" class="hidden" style="margin-bottom: 16px;">
+                    <div class="input-group">
+                        <label>Дни недели</label>
+                        <div class="weekdays-checkboxes" id="repeatWeekdays">
+                            <label><input type="checkbox" value="0"> Пн</label>
+                            <label><input type="checkbox" value="1"> Вт</label>
+                            <label><input type="checkbox" value="2"> Ср</label>
+                            <label><input type="checkbox" value="3"> Чт</label>
+                            <label><input type="checkbox" value="4"> Пт</label>
+                            <label><input type="checkbox" value="5"> Сб</label>
+                            <label><input type="checkbox" value="6"> Вс</label>
+                        </div>
                     </div>
                     <div class="input-row">
                         <div class="input-group">
-                            <label>Время начала</label>
-                            <input type="time" id="evTime" required>
+                            <label>Период</label>
+                            <select id="evRepeatUnit">
+                                <option value="days">Дней</option>
+                                <option value="weeks">Недель</option>
+                                <option value="months">Месяцев</option>
+                            </select>
                         </div>
                         <div class="input-group">
-                            <label>Время окончания</label>
-                            <input type="time" id="evEndTime" required>
-                        </div>
-                    </div>
-                    
-                    <div class="input-group" style="position: relative;">
-                        <label>Группа (необязательно)</label>
-                        <input type="text" id="evGroup" placeholder="Работа, Учеба..." autocomplete="off" style="padding-right: 32px;">
-                        <div class="custom-dropdown-arrow" id="groupArrow">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                        </div>
-                        <div class="custom-dropdown-menu hidden" id="groupDropdownMenu"></div>
-                    </div>
-
-                    <div class="input-group">
-                        <label>Цвет группы</label>
-                        <div class="color-picker" id="colorPicker"></div>
-                    </div>
-                    <div class="input-group">
-                        <label>Описание</label>
-                        <textarea id="evDesc" placeholder="Детали события..."></textarea>
-                    </div>
-                </div>
-
-                <div class="tab-pane" id="tabPaneRepeat">
-                    <div class="checkbox-group" style="margin-bottom: 16px;">
-                        <label class="checkbox-label" style="display: flex; align-items: center; gap: 8px; font-weight: 700;">
-                            <input type="checkbox" id="evRepeatCheckbox" style="width: 18px; height: 18px; cursor: pointer;">
-                            Повторять событие
-                        </label>
-                    </div>
-                    
-                    <div id="repeatOptions" class="hidden">
-                        <div class="input-group">
-                            <label>Дни недели</label>
-                            <div class="weekdays-checkboxes" id="repeatWeekdays">
-                                <label><input type="checkbox" value="0"> Пн</label>
-                                <label><input type="checkbox" value="1"> Вт</label>
-                                <label><input type="checkbox" value="2"> Ср</label>
-                                <label><input type="checkbox" value="3"> Чт</label>
-                                <label><input type="checkbox" value="4"> Пт</label>
-                                <label><input type="checkbox" value="5"> Сб</label>
-                                <label><input type="checkbox" value="6"> Вс</label>
-                            </div>
-                        </div>
-                        <div class="input-row">
-                            <div class="input-group">
-                                <label>Период</label>
-                                <select id="evRepeatUnit">
-                                    <option value="days">Дней</option>
-                                    <option value="weeks">Недель</option>
-                                    <option value="months">Месяцев</option>
-                                </select>
-                            </div>
-                            <div class="input-group">
-                                <label>Количество (до 53)</label>
-                                <input type="number" id="evRepeatCount" min="1" max="53" value="1">
-                            </div>
+                            <label>Количество (до 53)</label>
+                            <input type="number" id="evRepeatCount" min="1" max="53" value="1">
                         </div>
                     </div>
                 </div>
@@ -199,7 +190,6 @@
         </div>
     </div>
 
-    <!-- Обновили версию до v=8 -->
-    <script src="js/app.js?v=8"></script>
+    <script src="js/app.js?v=9"></script>
 </body>
 </html>
