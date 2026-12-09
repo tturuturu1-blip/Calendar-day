@@ -1,9 +1,8 @@
 // ==================== КОНФИГУРАЦИЯ И ШИФРОВАНИЕ ====================
 const STORAGE_KEY = 'encrypted_calendar_data_v1';
 const GROUPS_KEY = 'calendar_groups';
-const SECRET_KEY = 'MySuperSecretKey_For_LocalCalendar_2024'; // В реальном продакшене генерируйте ключ динамически
+const SECRET_KEY = 'MySuperSecretKey_For_LocalCalendar_2024'; 
 
-// Безопасная генерация уникального ID
 const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2, 7);
 
 function loadData() {
@@ -67,14 +66,11 @@ function addHalfHourToTime(timeStr) {
     return `${pad(h)}:${pad(m)}`;
 }
 
-// Безопасная генерация повторяющихся событий
 function generateRecurringEvents(baseEvent, startDate, repeatConfig) {
     const { daysOfWeek, duration, unit } = repeatConfig;
     let generated = [];
     let current = new Date(startDate);
     let endDate = new Date(startDate);
-
-    // Защита от переполнения и неверных данных
     const safeDuration = Math.max(1, Math.min(53, duration));
 
     if (unit === 'days') {
@@ -86,10 +82,9 @@ function generateRecurringEvents(baseEvent, startDate, repeatConfig) {
     }
 
     let iterations = 0;
-    const maxIterations = 2000; // Предохранитель от зависания
+    const maxIterations = 2000;
 
     while (current <= endDate && iterations < maxIterations) {
-        // Приводим день недели к формату UI (Пн=0, Вс=6)
         const uiDay = current.getDay() === 0 ? 6 : current.getDay() - 1;
         if (daysOfWeek.includes(uiDay)) {
             generated.push({ ...baseEvent, dateKey: formatDateKey(current) });
@@ -100,7 +95,6 @@ function generateRecurringEvents(baseEvent, startDate, repeatConfig) {
     return generated;
 }
 
-// Очистка неиспользуемых групп
 function cleanUpGroups() {
     const usedGroups = new Set();
     Object.values(events).flat().forEach(ev => {
@@ -111,7 +105,7 @@ function cleanUpGroups() {
     if (updatedGroups.length !== knownGroups.length) {
         knownGroups = updatedGroups;
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
-        updateGroupList();
+        renderGroupDropdown();
     }
 }
 
@@ -134,13 +128,59 @@ const evDate = document.getElementById('evDate');
 const evTime = document.getElementById('evTime');
 const evEndTime = document.getElementById('evEndTime');
 const evDesc = document.getElementById('evDesc');
-const evGroup = document.getElementById('evGroup');
+const evGroupInput = document.getElementById('evGroup');
 const evRepeatCheckbox = document.getElementById('evRepeatCheckbox');
 const evRepeatCount = document.getElementById('evRepeatCount');
 const evRepeatUnit = document.getElementById('evRepeatUnit');
 
 const deleteModal = document.getElementById('deleteModal');
 const seriesActionModal = document.getElementById('seriesActionModal');
+
+// Элементы кастомного дропдауна
+const groupArrow = document.getElementById('groupArrow');
+const groupDropdownMenu = document.getElementById('groupDropdownMenu');
+
+// ==================== КАСТОМНЫЙ ДРОПДАУН ГРУПП ====================
+function renderGroupDropdown() {
+    if (!groupDropdownMenu) return;
+    
+    if (knownGroups.length === 0) {
+        groupDropdownMenu.innerHTML = '<div class="dropdown-empty">Нет сохраненных групп</div>';
+        return;
+    }
+    groupDropdownMenu.innerHTML = knownGroups.map(g => 
+        `<div class="dropdown-item" onclick="selectGroup('${g}')">${g}</div>`
+    ).join('');
+}
+
+window.selectGroup = (groupName) => {
+    evGroupInput.value = groupName;
+    groupDropdownMenu.classList.add('hidden');
+};
+
+groupArrow.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (groupDropdownMenu.classList.contains('hidden')) {
+        renderGroupDropdown();
+        groupDropdownMenu.classList.remove('hidden');
+    } else {
+        groupDropdownMenu.classList.add('hidden');
+    }
+});
+
+evGroupInput.addEventListener('click', () => {
+    if (groupDropdownMenu.classList.contains('hidden')) {
+        renderGroupDropdown();
+        groupDropdownMenu.classList.remove('hidden');
+    }
+});
+
+document.addEventListener('click', (e) => {
+    if (!evGroupInput.contains(e.target) && !groupArrow.contains(e.target) && !groupDropdownMenu.contains(e.target)) {
+        groupDropdownMenu.classList.add('hidden');
+    }
+});
 
 // ==================== UI ЛОГИКА ====================
 function switchTab(tab) {
@@ -164,11 +204,6 @@ evRepeatCheckbox.addEventListener('change', (e) => {
     if (e.target.checked) repeatOpts.classList.remove('hidden');
     else repeatOpts.classList.add('hidden');
 });
-
-function updateGroupList() {
-    const dl = document.getElementById('groupList');
-    if (dl) dl.innerHTML = knownGroups.map(g => `<option value="${g}">`).join('');
-}
 
 function renderColorPicker() {
     const picker = document.getElementById('colorPicker');
@@ -315,7 +350,6 @@ function renderAgenda(keepScroll = false) {
     else if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) eventWord = 'события';
     eventSummary.textContent = `${count} ${eventWord}`;
 
-    // Парсинг и расчет позиций с учетом наложений
     const parsedEvents = dayEvents.map(ev => {
         const [sh, sm] = ev.time.split(':').map(Number);
         const startMins = sh * 60 + sm;
@@ -332,7 +366,6 @@ function renderAgenda(keepScroll = false) {
 
     parsedEvents.sort((a, b) => a.startMins - b.startMins);
 
-    // Алгоритм вычисления наложения (Overlap) для сдвига карточек, если они в одно время
     let maxOverlap = 1;
     parsedEvents.forEach((ev, i) => {
         let overlapIndex = 0;
@@ -396,8 +429,7 @@ function renderAgenda(keepScroll = false) {
 
         const color = ev.color || COLORS[0];
         
-        // Динамический сдвиг и ширина при наложении
-        const leftOffset = ev.overlapIndex * 20; // Сдвиг вправо на 20px для каждого наложения
+        const leftOffset = ev.overlapIndex * 20; 
         const zIndex = isExpanded ? 50 : 10 + ev.overlapIndex;
 
         eventsHtml += `
@@ -463,6 +495,8 @@ function renderAgenda(keepScroll = false) {
 
 // ==================== МОДАЛЬНЫЕ ОКНА ====================
 function openEditModal(dateKey, ev, isSeries = false) {
+    groupDropdownMenu.classList.add('hidden'); // Закрываем дропдаун групп при открытии
+
     editingEventInfo = { dateKey, id: ev.id, isSeries };
     editingSeriesId = isSeries ? ev.seriesId : null;
     
@@ -471,7 +505,7 @@ function openEditModal(dateKey, ev, isSeries = false) {
     evTime.value = ev.time;
     evEndTime.value = ev.endTime || addHalfHourToTime(ev.time);
     evDesc.value = ev.desc || '';
-    evGroup.value = ev.group || '';
+    evGroupInput.value = ev.group || '';
     
     selectedColor = ev.color || COLORS[0];
     renderColorPicker();
@@ -515,7 +549,6 @@ document.getElementById('seriesActionSingle').addEventListener('click', () => {
     
     if (pendingSeriesAction.action === 'edit') {
         const ev = events[pendingSeriesAction.dateKey].find(e => e.id === pendingSeriesAction.id);
-        // Отвязываем от серии при редактировании только одного
         openEditModal(pendingSeriesAction.dateKey, { ...ev, seriesId: null, repeatConfig: null }); 
     } else if (pendingSeriesAction.action === 'delete') {
         const { dateKey, id } = pendingSeriesAction;
@@ -588,13 +621,15 @@ window.confirmDelete = () => {
 
 // ==================== ОБРАБОТКА ФОРМ ====================
 document.getElementById('addBtn').addEventListener('click', () => {
+    groupDropdownMenu.classList.add('hidden');
+
     editingEventInfo = null;
     editingSeriesId = null;
     modalTitle.textContent = 'Новое событие';
     
     evTitle.value = '';
     evDesc.value = '';
-    evGroup.value = '';
+    evGroupInput.value = '';
     evDate.value = formatDateKey(selectedDate);
     evTime.value = '09:00';
     evEndTime.value = '09:30';
@@ -627,20 +662,18 @@ eventForm.addEventListener('submit', (e) => {
     const time = evTime.value;
     const endTime = evEndTime.value;
     const desc = evDesc.value.trim();
-    const group = evGroup.value.trim();
+    const group = evGroupInput.value.trim();
     const color = selectedColor;
     const isRepeatEnabled = evRepeatCheckbox.checked;
     
-    // Сохраняем группу
     if (group && !knownGroups.includes(group)) {
         knownGroups.push(group);
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
-        updateGroupList();
+        renderGroupDropdown(); // Обновляем кастомный список
     }
     
     const baseEventData = { time, endTime, title, desc, group, color };
     
-    // Удаляем старое, если это редактирование
     if (editingSeriesId) {
         for (let k in events) {
             events[k] = events[k].filter(ev => ev.seriesId !== editingSeriesId);
@@ -654,7 +687,6 @@ eventForm.addEventListener('submit', (e) => {
         editingEventInfo = null;
     }
 
-    // Создаем новое
     if (isRepeatEnabled) {
         const daysOfWeek = Array.from(document.querySelectorAll('#repeatWeekdays input:checked')).map(cb => parseInt(cb.value));
         if (daysOfWeek.length === 0) {
@@ -669,7 +701,7 @@ eventForm.addEventListener('submit', (e) => {
         }
         
         const repeatConfig = { daysOfWeek, duration, unit: evRepeatUnit.value };
-        const seriesId = generateId(); // Используем безопасный генератор
+        const seriesId = generateId();
         const startDate = new Date(newDateKey + 'T00:00:00');
         
         const generated = generateRecurringEvents(baseEventData, startDate, repeatConfig);
@@ -741,7 +773,7 @@ window.saveInlineEvent = (dateKey, timeStr) => {
         endTime: endTime,
         title: title,
         desc: desc,
-        color: COLORS[0] // Дефолтный цвет
+        color: COLORS[0]
     });
     
     saveData(events);
@@ -751,13 +783,15 @@ window.saveInlineEvent = (dateKey, timeStr) => {
 };
 
 window.openSmallAddModal = (timeStr) => {
+    groupDropdownMenu.classList.add('hidden');
+
     editingEventInfo = null;
     editingSeriesId = null;
     modalTitle.textContent = 'Новое событие';
     
     evTitle.value = '';
     evDesc.value = '';
-    evGroup.value = '';
+    evGroupInput.value = '';
     evDate.value = formatDateKey(selectedDate);
     evTime.value = timeStr;
     evEndTime.value = addHalfHourToTime(timeStr);
@@ -858,6 +892,6 @@ document.getElementById('todayBtn').addEventListener('click', () => {
 viewToggleBtn.textContent = isCalendarExpanded ? 'Расписание' : 'Календарь';
 selectedDate = new Date();
 currentDate = new Date();
-updateGroupList();
+renderGroupDropdown();
 renderMonth();
 renderAgenda();
