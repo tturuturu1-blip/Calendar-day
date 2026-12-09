@@ -26,7 +26,19 @@ function saveData(data) {
 
 // ==================== СОСТОЯНИЕ ====================
 let events = loadData();
-let knownGroups = JSON.parse(localStorage.getItem(GROUPS_KEY)) || [];
+// Загружаем группы как объект {name: color}. Если ранее был массив, конвертируем.
+let knownGroups = {};
+try {
+    const parsedGroups = JSON.parse(localStorage.getItem(GROUPS_KEY));
+    if (Array.isArray(parsedGroups)) {
+        const defaultColors = ['#00b4d8', '#7209b7', '#3a0ca3', '#ef4444', '#f59e0b', '#10b981', '#6366f1', '#ec4899'];
+        parsedGroups.forEach((g, i) => { knownGroups[g] = defaultColors[i % defaultColors.length]; });
+        localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
+    } else if (parsedGroups) {
+        knownGroups = parsedGroups;
+    }
+} catch (e) { knownGroups = {}; }
+
 let currentDate = new Date();
 let selectedDate = new Date();
 let pickerDate = new Date();
@@ -95,20 +107,6 @@ function generateRecurringEvents(baseEvent, startDate, repeatConfig) {
     return generated;
 }
 
-function cleanUpGroups() {
-    const usedGroups = new Set();
-    Object.values(events).flat().forEach(ev => {
-        if (ev.group) usedGroups.add(ev.group);
-    });
-    
-    const updatedGroups = knownGroups.filter(g => usedGroups.has(g));
-    if (updatedGroups.length !== knownGroups.length) {
-        knownGroups = updatedGroups;
-        localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
-        renderGroupDropdown(groupDropdownMenu, false);
-    }
-}
-
 // ==================== DOM ЭЛЕМЕНТЫ ====================
 const appContainer = document.querySelector('.app-container');
 const monthTitle = document.getElementById('monthTitle');
@@ -145,20 +143,30 @@ const groupDropdownMenu = document.getElementById('groupDropdownMenu');
 function renderGroupDropdown(targetMenu, isInline = false) {
     if (!targetMenu) return;
     
-    if (knownGroups.length === 0) {
+    const groupNames = Object.keys(knownGroups);
+    if (groupNames.length === 0) {
         targetMenu.innerHTML = '<div class="dropdown-empty">Нет сохраненных групп</div>';
         return;
     }
     
-    targetMenu.innerHTML = knownGroups.map(g => {
+    targetMenu.innerHTML = groupNames.map(g => {
         const clickAction = isInline ? `selectInlineGroup('${g}')` : `selectGroup('${g}')`;
-        return `<div class="dropdown-item" onclick="${clickAction}">${g}</div>`;
+        const groupColor = knownGroups[g] || COLORS[0];
+        return `<div class="dropdown-item" onclick="${clickAction}">
+            <div class="dropdown-color-dot" style="background-color: ${groupColor}"></div>
+            ${g}
+        </div>`;
     }).join('');
 }
 
 window.selectGroup = (groupName) => {
     evGroupInput.value = groupName;
     groupDropdownMenu.classList.add('hidden');
+    // Автоматически применяем цвет группы
+    if (knownGroups[groupName]) {
+        selectedColor = knownGroups[groupName];
+        renderColorPicker();
+    }
 };
 
 window.selectInlineGroup = (groupName) => {
@@ -166,6 +174,7 @@ window.selectInlineGroup = (groupName) => {
     if (inlineGroupInput) inlineGroupInput.value = groupName;
     const inlineMenu = document.getElementById('inlineGroupDropdownMenu');
     if (inlineMenu) inlineMenu.classList.add('hidden');
+    // В инлайн-форме цвет не выбирается, но можно было бы добавить логику при необходимости
 };
 
 window.toggleInlineGroupDropdown = (e) => {
@@ -196,6 +205,15 @@ evGroupInput.addEventListener('click', () => {
     if (groupDropdownMenu.classList.contains('hidden')) {
         renderGroupDropdown(groupDropdownMenu, false);
         groupDropdownMenu.classList.remove('hidden');
+    }
+});
+
+// Обновление цвета при ручном вводе названия группы
+evGroupInput.addEventListener('input', (e) => {
+    const typedGroup = e.target.value.trim();
+    if (knownGroups[typedGroup]) {
+        selectedColor = knownGroups[typedGroup];
+        renderColorPicker();
     }
 });
 
@@ -491,7 +509,6 @@ function renderAgenda(keepScroll = false) {
                         </div>
                     </div>
                     
-                    <!-- БЕЙДЖ ГРУППЫ ПЕРЕНЕСЕН СЮДА И ОКРАШЕН -->
                     ${ev.group ? `<div class="event-group-badge" style="background-color: ${color}20; color: ${color}; border: 1px solid ${color}60;">${ev.group}</div>` : ''}
                     
                     <div class="event-meta">
@@ -553,6 +570,7 @@ function openEditModal(dateKey, ev, isSeries = false) {
     evDesc.value = ev.desc || '';
     evGroupInput.value = ev.group || '';
     
+    // При редактировании берем цвет из события или группы
     selectedColor = ev.color || COLORS[0];
     renderColorPicker();
     
@@ -601,7 +619,6 @@ document.getElementById('seriesActionSingle').addEventListener('click', () => {
         events[dateKey] = events[dateKey].filter(ev => ev.id !== id);
         if (events[dateKey].length === 0) delete events[dateKey];
         saveData(events);
-        cleanUpGroups();
         renderMonth();
         renderAgenda(true);
     }
@@ -622,7 +639,6 @@ document.getElementById('seriesActionAll').addEventListener('click', () => {
             if (events[k].length === 0) delete events[k];
         }
         saveData(events);
-        cleanUpGroups();
         renderMonth();
         renderAgenda(true);
     }
@@ -659,7 +675,6 @@ window.confirmDelete = () => {
     if (events[dateKey].length === 0) delete events[dateKey];
     saveData(events);
     
-    cleanUpGroups();
     closeDeleteModal();
     renderMonth();
     renderAgenda(true);
@@ -712,8 +727,9 @@ eventForm.addEventListener('submit', (e) => {
     const color = selectedColor;
     const isRepeatEnabled = evRepeatCheckbox.checked;
     
-    if (group && !knownGroups.includes(group)) {
-        knownGroups.push(group);
+    // Сохраняем или обновляем цвет группы
+    if (group) {
+        knownGroups[group] = color;
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
         renderGroupDropdown(groupDropdownMenu, false);
     }
@@ -773,7 +789,6 @@ eventForm.addEventListener('submit', (e) => {
     }
     
     saveData(events);
-    cleanUpGroups();
     closeModal();
     
     selectedDate = new Date(newDateKey + 'T00:00:00');
@@ -815,10 +830,16 @@ window.saveInlineEvent = (dateKey, timeStr) => {
         return;
     }
     
-    if (group && !knownGroups.includes(group)) {
-        knownGroups.push(group);
-        localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
-        renderGroupDropdown(groupDropdownMenu, false);
+    // Берем цвет из группы, если она есть, иначе дефолтный
+    let eventColor = COLORS[0];
+    if (group) {
+        if (!knownGroups[group]) {
+            knownGroups[group] = eventColor;
+            localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
+            renderGroupDropdown(groupDropdownMenu, false);
+        } else {
+            eventColor = knownGroups[group];
+        }
     }
     
     const endTime = addHalfHourToTime(timeStr);
@@ -831,7 +852,7 @@ window.saveInlineEvent = (dateKey, timeStr) => {
         title: title,
         desc: desc,
         group: group,
-        color: COLORS[0]
+        color: eventColor
     });
     
     saveData(events);
