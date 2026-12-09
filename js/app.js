@@ -27,12 +27,10 @@ function saveData(data) {
 // ==================== СОСТОЯНИЕ ====================
 let events = loadData();
 
-// Загружаем группы как объект {name: color}
 let knownGroups = {};
 try {
     const parsedGroups = JSON.parse(localStorage.getItem(GROUPS_KEY));
     if (Array.isArray(parsedGroups)) {
-        // Миграция со старого формата (массив строк) на новый (объект с цветами)
         const defaultColors = ['#00b4d8', '#7209b7', '#3a0ca3', '#ef4444', '#f59e0b', '#10b981', '#6366f1', '#ec4899'];
         parsedGroups.forEach((g, i) => { knownGroups[g] = defaultColors[i % defaultColors.length]; });
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
@@ -52,7 +50,7 @@ let pendingSeriesAction = null;
 let isCalendarExpanded = false; 
 let inlineFormTime = null;
 let expandedEvents = new Set(); 
-let activeClusterIndices = {}; // Хранит индекс активной карточки для каждой стопки
+let activeClusterIndices = {}; 
 
 const COLORS = ['#00b4d8', '#7209b7', '#3a0ca3', '#ef4444', '#f59e0b', '#10b981', '#6366f1', '#ec4899'];
 let selectedColor = COLORS[0];
@@ -165,7 +163,6 @@ function renderGroupDropdown(targetMenu, isInline = false) {
 window.selectGroup = (groupName) => {
     evGroupInput.value = groupName;
     groupDropdownMenu.classList.add('hidden');
-    // Автоматически применяем цвет группы
     if (knownGroups[groupName]) {
         selectedColor = knownGroups[groupName];
         renderColorPicker();
@@ -210,7 +207,6 @@ evGroupInput.addEventListener('click', () => {
     }
 });
 
-// Подтягиваем цвет при ручном вводе существующей группы
 evGroupInput.addEventListener('input', (e) => {
     const typedGroup = e.target.value.trim();
     if (knownGroups[typedGroup]) {
@@ -237,22 +233,6 @@ document.addEventListener('click', (e) => {
 });
 
 // ==================== UI ЛОГИКА ====================
-function switchTab(tab) {
-    if (tab === 'basic') {
-        document.getElementById('tabBtnBasic').classList.add('active');
-        document.getElementById('tabBtnRepeat').classList.remove('active');
-        document.getElementById('tabPaneBasic').classList.add('active');
-        document.getElementById('tabPaneRepeat').classList.remove('active');
-    } else {
-        document.getElementById('tabBtnBasic').classList.remove('active');
-        document.getElementById('tabBtnRepeat').classList.add('active');
-        document.getElementById('tabPaneBasic').classList.remove('active');
-        document.getElementById('tabPaneRepeat').classList.add('active');
-    }
-}
-document.getElementById('tabBtnBasic').addEventListener('click', () => switchTab('basic'));
-document.getElementById('tabBtnRepeat').addEventListener('click', () => switchTab('repeat'));
-
 evRepeatCheckbox.addEventListener('change', (e) => {
     const repeatOpts = document.getElementById('repeatOptions');
     if (e.target.checked) repeatOpts.classList.remove('hidden');
@@ -427,7 +407,6 @@ function renderAgenda(keepScroll = false) {
 
     parsedEvents.sort((a, b) => a.startMins - b.startMins);
 
-    // ==================== ЛОГИКА КЛАСТЕРИЗАЦИИ ====================
     let clusters = [];
     let currentCluster = [];
     
@@ -453,7 +432,6 @@ function renderAgenda(keepScroll = false) {
             ev.clusterSize = cluster.length;
             ev.clusterIndex = eIdx;
             
-            // Защита от выхода индекса за пределы после клика
             if (activeClusterIndices[clusterId] >= cluster.length) activeClusterIndices[clusterId] = 0;
             if (activeClusterIndices[clusterId] < 0) activeClusterIndices[clusterId] = cluster.length - 1;
         });
@@ -635,7 +613,6 @@ function openEditModal(dateKey, ev, isSeries = false) {
     }
     
     modalTitle.textContent = isSeries ? 'Редактировать серию' : 'Редактировать событие';
-    switchTab('basic');
     modal.classList.add('active');
 }
 
@@ -748,7 +725,6 @@ document.getElementById('addBtn').addEventListener('click', () => {
     evRepeatCount.value = 1;
     evRepeatUnit.value = 'weeks';
     
-    switchTab('basic');
     modal.classList.add('active');
     setTimeout(() => evTitle.focus(), 300);
 });
@@ -771,7 +747,6 @@ eventForm.addEventListener('submit', (e) => {
     const color = selectedColor;
     const isRepeatEnabled = evRepeatCheckbox.checked;
     
-    // Сохраняем или обновляем цвет группы
     if (group) {
         knownGroups[group] = color;
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
@@ -874,7 +849,6 @@ window.saveInlineEvent = (dateKey, timeStr) => {
         return;
     }
     
-    // Берем цвет из группы, если она есть, иначе дефолтный
     let eventColor = COLORS[0];
     if (group) {
         if (!knownGroups[group]) {
@@ -929,7 +903,6 @@ window.openSmallAddModal = (timeStr) => {
     evRepeatCount.value = 1;
     evRepeatUnit.value = 'weeks';
     
-    switchTab('basic');
     modal.classList.add('active');
     setTimeout(() => evTitle.focus(), 300);
 };
