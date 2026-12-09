@@ -205,10 +205,11 @@ body {
     position: relative;
 }
 
+/* ИСПРАВЛЕНО: z-index увеличен до 80, чтобы карточки при прокрутке уходили под панель */
 .agenda-header {
     position: sticky;
     top: 0;
-    z-index: 50;
+    z-index: 80; 
     background-color: var(--bg-color);
     padding: 15px 10px;
     margin: 0 -10px; 
@@ -437,7 +438,7 @@ body {
 
 .event-actions { display: flex; gap: 4px; flex-shrink: 0; }
 
-/* ТЕГ ГРУППЫ (Цвета задаются инлайн через JS) */
+/* ТЕГ ГРУППЫ */
 .event-group-badge {
     display: inline-block;
     font-size: 9px;
@@ -470,6 +471,19 @@ body {
 .cluster-nav {
     display: flex;
     gap: 4px;
+    align-items: center;
+}
+
+/* Индикатор количества событий в стопке (1/n) */
+.cluster-indicator {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--secondary-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    text-align: center;
 }
 
 /* Кнопки-стрелочки для переключения наложенных событий */
@@ -784,15 +798,3 @@ body {
     outline: none;
 }
 .picker-jump-section input:focus { border-color: var(--dark-border); }
-
-/* Индикатор количества событий в стопке (1/n) */
-.cluster-indicator {
-    font-size: 10px;
-    font-weight: 700;
-    color: var(--secondary-text);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 24px; /* Фиксированная ширина, чтобы стрелки не прыгали */
-    text-align: center;
-}
