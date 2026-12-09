@@ -110,8 +110,10 @@ function cleanUpGroups() {
 }
 
 // ==================== DOM ЭЛЕМЕНТЫ ====================
+const appContainer = document.querySelector('.app-container');
 const monthTitle = document.getElementById('monthTitle');
 const daysGrid = document.getElementById('daysGrid');
+const weekdaysHeader = document.getElementById('weekdaysHeader');
 const viewToggleBtn = document.getElementById('viewToggleBtn');
 const selectedDateLarge = document.getElementById('selectedDateLarge');
 const selectedMonth = document.getElementById('selectedMonth');
@@ -136,7 +138,6 @@ const evRepeatUnit = document.getElementById('evRepeatUnit');
 const deleteModal = document.getElementById('deleteModal');
 const seriesActionModal = document.getElementById('seriesActionModal');
 
-// Элементы кастомного дропдауна (модальное окно)
 const groupArrow = document.getElementById('groupArrow');
 const groupDropdownMenu = document.getElementById('groupDropdownMenu');
 
@@ -198,13 +199,10 @@ evGroupInput.addEventListener('click', () => {
     }
 });
 
-// Закрытие выпадающих списков при клике вне их области
 document.addEventListener('click', (e) => {
-    // Модальное окно
     if (!evGroupInput.contains(e.target) && !groupArrow.contains(e.target) && !groupDropdownMenu.contains(e.target)) {
         groupDropdownMenu.classList.add('hidden');
     }
-    // Инлайн-форма
     const inlineGroupInput = document.getElementById('inlineGroup');
     const inlineArrow = document.querySelector('.inline-group-arrow');
     const inlineMenu = document.getElementById('inlineGroupDropdownMenu');
@@ -350,6 +348,7 @@ function renderMonth() {
             selectedDate = new Date(y, m - 1, d);
             currentDate = new Date(selectedDate); 
             inlineFormTime = null;
+            appContainer.classList.remove('inline-form-active'); // Сбрасываем режим скрытия календаря
             renderMonth(); 
             renderAgenda();
         });
@@ -443,10 +442,9 @@ function renderAgenda(keepScroll = false) {
                     <div class="inline-form">
                         <input type="text" id="inlineTitle" placeholder="Название события" autocomplete="off">
                         
-                        <!-- НОВЫЙ ИНПУТ ДЛЯ ГРУППЫ -->
                         <div class="input-group" style="position: relative; margin-bottom: 0;">
                             <input type="text" id="inlineGroup" placeholder="Группа..." autocomplete="off" style="padding-right: 32px;">
-                            <div class="custom-dropdown-arrow inline-group-arrow" onclick="toggleInlineGroupDropdown(event)" style="top: 50%; transform: translateY(-50%);">
+                            <div class="custom-dropdown-arrow inline-group-arrow" onclick="toggleInlineGroupDropdown(event)">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
                             </div>
                             <div class="custom-dropdown-menu hidden" id="inlineGroupDropdownMenu"></div>
@@ -785,6 +783,7 @@ eventForm.addEventListener('submit', (e) => {
 // Быстрое добавление через Inline
 window.openInlineForm = (timeStr) => {
     inlineFormTime = timeStr;
+    appContainer.classList.add('inline-form-active'); // СКРЫВАЕМ КАЛЕНДАРЬ
     renderAgenda();
     setTimeout(() => {
         const input = document.getElementById('inlineTitle');
@@ -794,17 +793,18 @@ window.openInlineForm = (timeStr) => {
 
 window.closeInlineForm = () => {
     inlineFormTime = null;
+    appContainer.classList.remove('inline-form-active'); // ВОЗВРАЩАЕМ КАЛЕНДАРЬ
     renderAgenda(true);
 };
 
 window.saveInlineEvent = (dateKey, timeStr) => {
     const titleInput = document.getElementById('inlineTitle');
     const descInput = document.getElementById('inlineDesc');
-    const groupInput = document.getElementById('inlineGroup'); // Получаем поле группы
+    const groupInput = document.getElementById('inlineGroup');
     
     const title = titleInput.value.trim();
     const desc = descInput.value.trim();
-    const group = groupInput ? groupInput.value.trim() : ''; // Считываем группу
+    const group = groupInput ? groupInput.value.trim() : '';
     
     if (!title) {
         alert('Пожалуйста, введите название события');
@@ -812,7 +812,6 @@ window.saveInlineEvent = (dateKey, timeStr) => {
         return;
     }
     
-    // Сохраняем новую группу, если она введена
     if (group && !knownGroups.includes(group)) {
         knownGroups.push(group);
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
@@ -828,12 +827,13 @@ window.saveInlineEvent = (dateKey, timeStr) => {
         endTime: endTime,
         title: title,
         desc: desc,
-        group: group, // Записываем группу
+        group: group,
         color: COLORS[0]
     });
     
     saveData(events);
     inlineFormTime = null;
+    appContainer.classList.remove('inline-form-active'); // ВОЗВРАЩАЕМ КАЛЕНДАРЬ
     renderMonth(); 
     renderAgenda(true);
 };
@@ -906,6 +906,7 @@ jumpToDateInput.addEventListener('change', (e) => {
     currentDate = new Date(newDate);
     selectedDate = new Date(newDate);
     inlineFormTime = null;
+    appContainer.classList.remove('inline-form-active'); // Сбрасываем режим
     renderMonth();
     renderAgenda();
     closeMonthPicker();
@@ -940,6 +941,7 @@ document.getElementById('todayBtn').addEventListener('click', () => {
     currentDate = new Date(now);
     selectedDate = new Date(now);
     inlineFormTime = null;
+    appContainer.classList.remove('inline-form-active'); // Сбрасываем режим
     renderMonth();
     renderAgenda();
 });
