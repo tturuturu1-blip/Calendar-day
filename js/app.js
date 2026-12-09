@@ -348,7 +348,7 @@ function renderMonth() {
             selectedDate = new Date(y, m - 1, d);
             currentDate = new Date(selectedDate); 
             inlineFormTime = null;
-            appContainer.classList.remove('inline-form-active'); // Сбрасываем режим скрытия календаря
+            appContainer.classList.remove('inline-form-active');
             renderMonth(); 
             renderAgenda();
         });
@@ -479,7 +479,6 @@ function renderAgenda(keepScroll = false) {
             <div class="event-card ${isExpanded ? 'expanded' : ''}" 
                  style="grid-row: ${ev.startRow} / span ${ev.rowSpan}; border-left-color: ${color}; margin-left: ${15 + leftOffset}px; z-index: ${zIndex};">
                 <div class="event-card-header">
-                    ${ev.group ? `<div class="event-group-badge">${ev.group}</div>` : ''}
                     <div class="event-title-row">
                         <div class="event-title">${ev.title}</div>
                         <div class="event-actions" onclick="event.stopPropagation()">
@@ -491,6 +490,10 @@ function renderAgenda(keepScroll = false) {
                             </button>
                         </div>
                     </div>
+                    
+                    <!-- БЕЙДЖ ГРУППЫ ПЕРЕНЕСЕН СЮДА И ОКРАШЕН -->
+                    ${ev.group ? `<div class="event-group-badge" style="background-color: ${color}20; color: ${color}; border: 1px solid ${color}60;">${ev.group}</div>` : ''}
+                    
                     <div class="event-meta">
                         <div class="event-time-range">${ev.time} - ${ev.endTimeStr}</div>
                         ${toggleBtnHtml}
@@ -783,7 +786,7 @@ eventForm.addEventListener('submit', (e) => {
 // Быстрое добавление через Inline
 window.openInlineForm = (timeStr) => {
     inlineFormTime = timeStr;
-    appContainer.classList.add('inline-form-active'); // СКРЫВАЕМ КАЛЕНДАРЬ
+    appContainer.classList.add('inline-form-active');
     renderAgenda();
     setTimeout(() => {
         const input = document.getElementById('inlineTitle');
@@ -793,7 +796,7 @@ window.openInlineForm = (timeStr) => {
 
 window.closeInlineForm = () => {
     inlineFormTime = null;
-    appContainer.classList.remove('inline-form-active'); // ВОЗВРАЩАЕМ КАЛЕНДАРЬ
+    appContainer.classList.remove('inline-form-active');
     renderAgenda(true);
 };
 
@@ -833,7 +836,7 @@ window.saveInlineEvent = (dateKey, timeStr) => {
     
     saveData(events);
     inlineFormTime = null;
-    appContainer.classList.remove('inline-form-active'); // ВОЗВРАЩАЕМ КАЛЕНДАРЬ
+    appContainer.classList.remove('inline-form-active');
     renderMonth(); 
     renderAgenda(true);
 };
@@ -906,7 +909,7 @@ jumpToDateInput.addEventListener('change', (e) => {
     currentDate = new Date(newDate);
     selectedDate = new Date(newDate);
     inlineFormTime = null;
-    appContainer.classList.remove('inline-form-active'); // Сбрасываем режим
+    appContainer.classList.remove('inline-form-active');
     renderMonth();
     renderAgenda();
     closeMonthPicker();
@@ -941,7 +944,7 @@ document.getElementById('todayBtn').addEventListener('click', () => {
     currentDate = new Date(now);
     selectedDate = new Date(now);
     inlineFormTime = null;
-    appContainer.classList.remove('inline-form-active'); // Сбрасываем режим
+    appContainer.classList.remove('inline-form-active');
     renderMonth();
     renderAgenda();
 });
