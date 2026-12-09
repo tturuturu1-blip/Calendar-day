@@ -1,7 +1,7 @@
 // ==================== КОНФИГУРАЦИЯ И ШИФРОВАНИЕ ====================
 const STORAGE_KEY = 'encrypted_calendar_data_v1';
 const GROUPS_KEY = 'calendar_groups';
-const BIRTHDAYS_KEY = 'encrypted_birthdays_v1'; // Отдельный ключ для ДР
+const BIRTHDAYS_KEY = 'encrypted_birthdays_v1';
 const SECRET_KEY = 'MySuperSecretKey_For_LocalCalendar_2024'; 
 
 const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2, 7);
@@ -27,9 +27,8 @@ function saveData(key, data) {
 
 // ==================== СОСТОЯНИЕ ====================
 let events = loadData(STORAGE_KEY) || {};
-let birthdays = loadData(BIRTHDAYS_KEY) || []; // Массив объектов { id, name, date, desc }
+let birthdays = loadData(BIRTHDAYS_KEY) || [];
 
-// Загружаем группы как объект {name: color}
 let knownGroups = {};
 try {
     const parsedGroups = JSON.parse(localStorage.getItem(GROUPS_KEY));
@@ -61,7 +60,7 @@ let selectedColor = COLORS[0];
 // ==================== УТИЛИТЫ ДАТ ====================
 const pad = n => String(n).padStart(2, '0');
 const formatDateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const formatMonthDayKey = (d) => `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // Для сравнения ДР
+const formatMonthDayKey = (d) => `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const MONTHS_RU = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const MONTHS_SHORT = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
 const MONTHS_GENITIVE = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
@@ -125,15 +124,12 @@ const eventSummary = document.getElementById('eventSummary');
 const scheduleSection = document.getElementById('scheduleSection');
 const timelineWrapper = document.getElementById('timelineWrapper');
 
-// Элементы бейджа ДР
-const birthdayBadge = document.getElementById('birthdayBadge');
-const birthdayNames = document.getElementById('birthdayNames');
+const birthdaysContainer = document.getElementById('birthdaysContainer');
 
 const modal = document.getElementById('modal');
 const modalTitle = document.getElementById('modalTitle');
 const eventForm = document.getElementById('eventForm');
 
-// Элементы формы события
 const evTitle = document.getElementById('evTitle');
 const evDate = document.getElementById('evDate');
 const evTime = document.getElementById('evTime');
@@ -144,10 +140,8 @@ const evRepeatCheckbox = document.getElementById('evRepeatCheckbox');
 const evRepeatCount = document.getElementById('evRepeatCount');
 const evRepeatUnit = document.getElementById('evRepeatUnit');
 
-// Элементы формы ДР
 const bdName = document.getElementById('bdName');
 const bdDate = document.getElementById('bdDate');
-const bdDesc = document.getElementById('bdDesc');
 
 const deleteModal = document.getElementById('deleteModal');
 const seriesActionModal = document.getElementById('seriesActionModal');
@@ -292,7 +286,6 @@ function generateDayCellHTML(dateObj, todayKey, selectedKey) {
     
     const dayEvents = events[key] || [];
     
-    // Проверяем, есть ли ДР в этот день (сравниваем MM-DD)
     const mmdd = formatMonthDayKey(dateObj);
     const hasBirthday = birthdays.some(b => {
         const bDate = new Date(b.date + 'T00:00:00');
@@ -307,9 +300,8 @@ function generateDayCellHTML(dateObj, todayKey, selectedKey) {
         dotsHtml += `<div class="dot" style="background-color: ${c}"></div>`;
     }
     
-    // Если есть ДР, можно добавить фиолетовую точку (или иконку, но точка проще в сетке)
     if (hasBirthday) {
-        dotsHtml += `<div class="dot" style="background-color: #ec4899"></div>`; // Розовая точка для ДР
+        dotsHtml += `<div class="dot" style="background-color: #ec4899"></div>`;
     }
     
     dotsHtml += '</div>';
@@ -438,17 +430,26 @@ function renderAgenda(keepScroll = false) {
     });
 
     if (todayBirthdays.length > 0) {
-        const names = todayBirthdays.map(b => b.name).join(' • ');
-        birthdayNames.textContent = names;
-        birthdayBadge.classList.remove('hidden');
-        // Сохраняем ID первого ДР, чтобы при клике можно было открыть его на редактирование
-        birthdayBadge.dataset.birthdayId = todayBirthdays[0].id; 
+        birthdaysContainer.innerHTML = todayBirthdays.map(b => `
+            <div class="birthday-item" onclick="editBirthdayFromBadge('${b.id}')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"></path>
+                    <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"></path>
+                    <path d="M2 21h20"></path>
+                    <path d="M7 8v3"></path>
+                    <path d="M12 8v3"></path>
+                    <path d="M17 8v3"></path>
+                    <path d="M7 4h.01"></path>
+                    <path d="M12 4h.01"></path>
+                    <path d="M17 4h.01"></path>
+                </svg>
+                <span>${b.name}</span>
+            </div>
+        `).join('');
     } else {
-        birthdayBadge.classList.add('hidden');
-        birthdayBadge.dataset.birthdayId = '';
+        birthdaysContainer.innerHTML = '';
     }
 
-    // ==================== ОТРИСОВКА СОБЫТИЙ ====================
     const dayEvents = events[key] || [];
     const count = dayEvents.length;
     let eventWord = 'событий';
@@ -456,7 +457,6 @@ function renderAgenda(keepScroll = false) {
     else if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) eventWord = 'события';
     eventSummary.textContent = `${count} ${eventWord}`;
 
-    // ... (дальнейший код парсинга и отрисовки событий остается без изменений) ...
     const parsedEvents = dayEvents.map(ev => {
         const [sh, sm] = ev.time.split(':').map(Number);
         const startMins = sh * 60 + sm;
@@ -646,24 +646,16 @@ function renderAgenda(keepScroll = false) {
 }
 
 // ==================== УПРАВЛЕНИЕ ДНЯМИ РОЖДЕНИЯ ====================
-// При клике на бейдж открываем модалку с заполненными данными ДР
-window.editBirthdayFromBadge = () => {
-    const id = birthdayBadge.dataset.birthdayId;
-    if (!id) return;
-    
+window.editBirthdayFromBadge = (id) => {
     const bd = birthdays.find(b => b.id === id);
     if (!bd) return;
 
-    // Открываем форму
     modalTitle.textContent = 'Редактировать День Рождения';
     switchTab('birthday');
     
-    // Заполняем поля
     bdName.value = bd.name;
     bdDate.value = bd.date;
-    bdDesc.value = bd.desc || '';
     
-    // Меняем поведение формы (через глобальный флаг)
     editingEventInfo = { isBirthday: true, id: bd.id };
     editingSeriesId = null;
     
@@ -807,7 +799,6 @@ document.getElementById('addBtn').addEventListener('click', () => {
     editingSeriesId = null;
     modalTitle.textContent = 'Новое событие';
     
-    // Очистка события
     evTitle.value = '';
     evDesc.value = '';
     evGroupInput.value = '';
@@ -822,10 +813,8 @@ document.getElementById('addBtn').addEventListener('click', () => {
     evRepeatCount.value = 1;
     evRepeatUnit.value = 'weeks';
     
-    // Очистка ДР
     bdName.value = '';
     bdDate.value = formatDateKey(selectedDate);
-    bdDesc.value = '';
     
     switchTab('event');
     modal.classList.add('active');
@@ -845,7 +834,6 @@ eventForm.addEventListener('submit', (e) => {
         // СОХРАНЕНИЕ ДНЯ РОЖДЕНИЯ
         const name = bdName.value.trim();
         const date = bdDate.value;
-        const desc = bdDesc.value.trim();
 
         if (!name || !date) {
             alert('Пожалуйста, заполните имя и дату рождения.');
@@ -853,20 +841,17 @@ eventForm.addEventListener('submit', (e) => {
         }
 
         if (editingEventInfo && editingEventInfo.isBirthday) {
-            // Редактирование
             const index = birthdays.findIndex(b => b.id === editingEventInfo.id);
             if (index !== -1) {
-                birthdays[index] = { id: editingEventInfo.id, name, date, desc };
+                birthdays[index] = { id: editingEventInfo.id, name, date };
             }
         } else {
-            // Создание
-            birthdays.push({ id: generateId(), name, date, desc });
+            birthdays.push({ id: generateId(), name, date });
         }
 
         saveData(BIRTHDAYS_KEY, birthdays);
         closeModal();
         
-        // Обновляем дату на выбранную в ДР
         selectedDate = new Date(date + 'T00:00:00');
         currentDate = new Date(selectedDate);
         
@@ -1048,10 +1033,8 @@ window.openSmallAddModal = (timeStr) => {
     evRepeatCount.value = 1;
     evRepeatUnit.value = 'weeks';
     
-    // Очистка ДР
     bdName.value = '';
     bdDate.value = formatDateKey(selectedDate);
-    bdDesc.value = '';
 
     switchTab('event');
     modal.classList.add('active');
