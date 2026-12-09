@@ -524,6 +524,7 @@ function renderAgenda(keepScroll = false) {
         const navHtml = isStacked ? `
             <div class="cluster-nav">
                 <button class="nav-arrow" onclick="event.stopPropagation(); cycleCluster('${ev.clusterId}', -1)">‹</button>
+                <span class="cluster-indicator">${activeIdx + 1}/${ev.clusterSize}</span>
                 <button class="nav-arrow" onclick="event.stopPropagation(); cycleCluster('${ev.clusterId}', 1)">›</button>
             </div>
         ` : '';
