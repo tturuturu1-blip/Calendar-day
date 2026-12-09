@@ -780,3 +780,25 @@ body {
 .inline-form-wrapper {
     z-index: 40; /* Поднимаем слой формы выше карточек */
 }
+
+/* ==================== СКРЫТИЕ КАЛЕНДАРЯ ПРИ ВВОДЕ СОБЫТИЯ ==================== */
+/* Когда форма открыта, прячем сетку дней и полоску дней недели */
+.app-container.inline-form-active .weekdays,
+.app-container.inline-form-active .days-grid {
+    display: none;
+}
+
+/* Плавно сжимаем шапку (опционально, но выглядит лучше) */
+.calendar-fixed-part {
+    transition: padding 0.2s ease;
+}
+.app-container.inline-form-active .calendar-fixed-part {
+    padding-bottom: 0;
+}
+
+/* Опционально: делаем заголовок расписания чуть более прижатым к верху */
+.app-container.inline-form-active .agenda-header {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+}
