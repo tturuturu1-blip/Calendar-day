@@ -205,7 +205,6 @@ body {
     position: relative;
 }
 
-/* ИСПРАВЛЕНО: z-index увеличен до 80, чтобы карточки при прокрутке уходили под панель */
 .agenda-header {
     position: sticky;
     top: 0;
@@ -233,7 +232,38 @@ body {
 }
 
 .month-small { font-size: 18px; font-weight: 700; color: var(--secondary-text); }
-.full-weekday { font-size: 14px; font-weight: 600; color: var(--secondary-text); margin-top: 2px; }
+
+/* Блок с днем недели и именинниками */
+.weekday-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.full-weekday { font-size: 14px; font-weight: 600; color: var(--secondary-text); }
+
+.birthday-badge {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--card-bg);
+    border: 1px solid #cbd5e1;
+    padding: 2px 8px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background 0.2s;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+.birthday-badge:hover { background: var(--accent-hover); }
+
+.birthday-badge span {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--secondary-text);
+}
+
 .agenda-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 
 .view-toggle-btn {
@@ -404,7 +434,6 @@ body {
     transition: box-shadow 0.2s, margin-left 0.2s, z-index 0.2s;
 }
 
-/* Эффект стопки для неактивных карточек */
 .event-card.inactive-stack {
     margin-left: 25px; 
     opacity: 0.85;
@@ -438,7 +467,6 @@ body {
 
 .event-actions { display: flex; gap: 4px; flex-shrink: 0; }
 
-/* ТЕГ ГРУППЫ */
 .event-group-badge {
     display: inline-block;
     font-size: 9px;
@@ -460,21 +488,18 @@ body {
 
 .event-time-range { font-size: 11px; color: var(--secondary-text); font-weight: 600; }
 
-/* Контейнер для правой части нижней панели (кнопки описания и стрелочки) */
 .event-meta-right {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-/* Контейнер для кнопок-стрелочек */
 .cluster-nav {
     display: flex;
     gap: 4px;
     align-items: center;
 }
 
-/* Индикатор количества событий в стопке (1/n) */
 .cluster-indicator {
     font-size: 10px;
     font-weight: 700;
@@ -486,7 +511,6 @@ body {
     text-align: center;
 }
 
-/* Кнопки-стрелочки для переключения наложенных событий */
 .nav-arrow {
     background: var(--bg-color);
     border: 1px solid #cbd5e1;
@@ -614,7 +638,7 @@ body {
     cursor: pointer;
 }
 
-/* Вкладки */
+/* Вкладки в модальном окне */
 .tabs {
     display: flex;
     gap: 10px;
@@ -751,7 +775,6 @@ body {
     text-align: center;
 }
 
-/* Позиционирование стрелочки в инлайн-форме */
 .inline-form .input-group {
     margin-bottom: 0; 
 }
