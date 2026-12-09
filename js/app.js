@@ -26,11 +26,13 @@ function saveData(data) {
 
 // ==================== СОСТОЯНИЕ ====================
 let events = loadData();
-// Загружаем группы как объект {name: color}. Если ранее был массив, конвертируем.
+
+// Загружаем группы как объект {name: color}
 let knownGroups = {};
 try {
     const parsedGroups = JSON.parse(localStorage.getItem(GROUPS_KEY));
     if (Array.isArray(parsedGroups)) {
+        // Миграция со старого формата (массив строк) на новый (объект с цветами)
         const defaultColors = ['#00b4d8', '#7209b7', '#3a0ca3', '#ef4444', '#f59e0b', '#10b981', '#6366f1', '#ec4899'];
         parsedGroups.forEach((g, i) => { knownGroups[g] = defaultColors[i % defaultColors.length]; });
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
@@ -50,6 +52,7 @@ let pendingSeriesAction = null;
 let isCalendarExpanded = false; 
 let inlineFormTime = null;
 let expandedEvents = new Set(); 
+let activeClusterIndices = {}; // Хранит индекс активной карточки для каждой стопки
 
 const COLORS = ['#00b4d8', '#7209b7', '#3a0ca3', '#ef4444', '#f59e0b', '#10b981', '#6366f1', '#ec4899'];
 let selectedColor = COLORS[0];
@@ -174,7 +177,6 @@ window.selectInlineGroup = (groupName) => {
     if (inlineGroupInput) inlineGroupInput.value = groupName;
     const inlineMenu = document.getElementById('inlineGroupDropdownMenu');
     if (inlineMenu) inlineMenu.classList.add('hidden');
-    // В инлайн-форме цвет не выбирается, но можно было бы добавить логику при необходимости
 };
 
 window.toggleInlineGroupDropdown = (e) => {
@@ -208,7 +210,7 @@ evGroupInput.addEventListener('click', () => {
     }
 });
 
-// Обновление цвета при ручном вводе названия группы
+// Подтягиваем цвет при ручном вводе существующей группы
 evGroupInput.addEventListener('input', (e) => {
     const typedGroup = e.target.value.trim();
     if (knownGroups[typedGroup]) {
@@ -387,6 +389,12 @@ window.toggleEventExpand = (id, event) => {
     renderAgenda(true);
 };
 
+window.cycleCluster = (clusterId, direction) => {
+    const currentIndex = activeClusterIndices[clusterId] || 0;
+    activeClusterIndices[clusterId] = currentIndex + direction;
+    renderAgenda(true);
+};
+
 function renderAgenda(keepScroll = false) {
     const prevScrollTop = scheduleSection.scrollTop;
     const key = formatDateKey(selectedDate);
@@ -419,16 +427,36 @@ function renderAgenda(keepScroll = false) {
 
     parsedEvents.sort((a, b) => a.startMins - b.startMins);
 
-    let maxOverlap = 1;
-    parsedEvents.forEach((ev, i) => {
-        let overlapIndex = 0;
-        for (let j = 0; j < i; j++) {
-            if (parsedEvents[j].startMins < ev.endMins && parsedEvents[j].endMins > ev.startMins) {
-                overlapIndex++;
+    // ==================== ЛОГИКА КЛАСТЕРИЗАЦИИ ====================
+    let clusters = [];
+    let currentCluster = [];
+    
+    parsedEvents.forEach(ev => {
+        if (currentCluster.length === 0) {
+            currentCluster.push(ev);
+        } else {
+            const overlaps = currentCluster.some(cEv => cEv.startMins < ev.endMins && cEv.endMins > ev.startMins);
+            if (overlaps) {
+                currentCluster.push(ev);
+            } else {
+                clusters.push(currentCluster);
+                currentCluster = [ev];
             }
         }
-        ev.overlapIndex = overlapIndex;
-        if (overlapIndex >= maxOverlap) maxOverlap = overlapIndex + 1;
+    });
+    if (currentCluster.length > 0) clusters.push(currentCluster);
+
+    clusters.forEach((cluster, cIdx) => {
+        const clusterId = `cluster_${cIdx}`;
+        cluster.forEach((ev, eIdx) => {
+            ev.clusterId = clusterId;
+            ev.clusterSize = cluster.length;
+            ev.clusterIndex = eIdx;
+            
+            // Защита от выхода индекса за пределы после клика
+            if (activeClusterIndices[clusterId] >= cluster.length) activeClusterIndices[clusterId] = 0;
+            if (activeClusterIndices[clusterId] < 0) activeClusterIndices[clusterId] = cluster.length - 1;
+        });
     });
 
     let gridHtml = `<div class="vertical-line"></div>`;
@@ -483,19 +511,32 @@ function renderAgenda(keepScroll = false) {
     parsedEvents.forEach(ev => {
         const isExpanded = expandedEvents.has(ev.id);
         const hasDesc = ev.desc && ev.desc.trim().length > 0;
+        
+        const activeIdx = activeClusterIndices[ev.clusterId] || 0;
+        const isActive = ev.clusterIndex === activeIdx;
+        const isStacked = ev.clusterSize > 1;
+        
+        const zIndex = isExpanded ? 60 : (isActive ? 50 : 10);
+        const stackClass = (isStacked && !isActive) ? 'inactive-stack' : '';
+
+        const color = ev.color || COLORS[0];
+
+        const navHtml = isStacked ? `
+            <div class="cluster-nav">
+                <button class="nav-arrow" onclick="event.stopPropagation(); cycleCluster('${ev.clusterId}', -1)">‹</button>
+                <button class="nav-arrow" onclick="event.stopPropagation(); cycleCluster('${ev.clusterId}', 1)">›</button>
+            </div>
+        ` : '';
+
         const toggleBtnHtml = hasDesc ? `
             <button class="toggle-desc-btn" onclick="toggleEventExpand('${ev.id}', event)" title="Показать/скрыть описание">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
         ` : '';
 
-        const color = ev.color || COLORS[0];
-        const leftOffset = ev.overlapIndex * 20; 
-        const zIndex = isExpanded ? 50 : 10 + ev.overlapIndex;
-
         eventsHtml += `
-            <div class="event-card ${isExpanded ? 'expanded' : ''}" 
-                 style="grid-row: ${ev.startRow} / span ${ev.rowSpan}; border-left-color: ${color}; margin-left: ${15 + leftOffset}px; z-index: ${zIndex};">
+            <div class="event-card ${isExpanded ? 'expanded' : ''} ${stackClass}" 
+                 style="grid-row: ${ev.startRow} / span ${ev.rowSpan}; border-left-color: ${color}; z-index: ${zIndex};">
                 <div class="event-card-header">
                     <div class="event-title-row">
                         <div class="event-title">${ev.title}</div>
@@ -513,7 +554,10 @@ function renderAgenda(keepScroll = false) {
                     
                     <div class="event-meta">
                         <div class="event-time-range">${ev.time} - ${ev.endTimeStr}</div>
-                        ${toggleBtnHtml}
+                        <div class="event-meta-right">
+                            ${navHtml}
+                            ${toggleBtnHtml}
+                        </div>
                     </div>
                 </div>
                 <div class="event-card-body">
@@ -570,7 +614,6 @@ function openEditModal(dateKey, ev, isSeries = false) {
     evDesc.value = ev.desc || '';
     evGroupInput.value = ev.group || '';
     
-    // При редактировании берем цвет из события или группы
     selectedColor = ev.color || COLORS[0];
     renderColorPicker();
     
