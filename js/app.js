@@ -105,7 +105,7 @@ function cleanUpGroups() {
     if (updatedGroups.length !== knownGroups.length) {
         knownGroups = updatedGroups;
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
-        renderGroupDropdown();
+        renderGroupDropdown(groupDropdownMenu, false);
     }
 }
 
@@ -136,21 +136,23 @@ const evRepeatUnit = document.getElementById('evRepeatUnit');
 const deleteModal = document.getElementById('deleteModal');
 const seriesActionModal = document.getElementById('seriesActionModal');
 
-// Элементы кастомного дропдауна
+// Элементы кастомного дропдауна (модальное окно)
 const groupArrow = document.getElementById('groupArrow');
 const groupDropdownMenu = document.getElementById('groupDropdownMenu');
 
 // ==================== КАСТОМНЫЙ ДРОПДАУН ГРУПП ====================
-function renderGroupDropdown() {
-    if (!groupDropdownMenu) return;
+function renderGroupDropdown(targetMenu, isInline = false) {
+    if (!targetMenu) return;
     
     if (knownGroups.length === 0) {
-        groupDropdownMenu.innerHTML = '<div class="dropdown-empty">Нет сохраненных групп</div>';
+        targetMenu.innerHTML = '<div class="dropdown-empty">Нет сохраненных групп</div>';
         return;
     }
-    groupDropdownMenu.innerHTML = knownGroups.map(g => 
-        `<div class="dropdown-item" onclick="selectGroup('${g}')">${g}</div>`
-    ).join('');
+    
+    targetMenu.innerHTML = knownGroups.map(g => {
+        const clickAction = isInline ? `selectInlineGroup('${g}')` : `selectGroup('${g}')`;
+        return `<div class="dropdown-item" onclick="${clickAction}">${g}</div>`;
+    }).join('');
 }
 
 window.selectGroup = (groupName) => {
@@ -158,11 +160,31 @@ window.selectGroup = (groupName) => {
     groupDropdownMenu.classList.add('hidden');
 };
 
+window.selectInlineGroup = (groupName) => {
+    const inlineGroupInput = document.getElementById('inlineGroup');
+    if (inlineGroupInput) inlineGroupInput.value = groupName;
+    const inlineMenu = document.getElementById('inlineGroupDropdownMenu');
+    if (inlineMenu) inlineMenu.classList.add('hidden');
+};
+
+window.toggleInlineGroupDropdown = (e) => {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    const menu = document.getElementById('inlineGroupDropdownMenu');
+    if (menu) {
+        if (menu.classList.contains('hidden')) {
+            renderGroupDropdown(menu, true);
+            menu.classList.remove('hidden');
+        } else {
+            menu.classList.add('hidden');
+        }
+    }
+};
+
 groupArrow.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
     if (groupDropdownMenu.classList.contains('hidden')) {
-        renderGroupDropdown();
+        renderGroupDropdown(groupDropdownMenu, false);
         groupDropdownMenu.classList.remove('hidden');
     } else {
         groupDropdownMenu.classList.add('hidden');
@@ -171,14 +193,28 @@ groupArrow.addEventListener('click', (e) => {
 
 evGroupInput.addEventListener('click', () => {
     if (groupDropdownMenu.classList.contains('hidden')) {
-        renderGroupDropdown();
+        renderGroupDropdown(groupDropdownMenu, false);
         groupDropdownMenu.classList.remove('hidden');
     }
 });
 
+// Закрытие выпадающих списков при клике вне их области
 document.addEventListener('click', (e) => {
+    // Модальное окно
     if (!evGroupInput.contains(e.target) && !groupArrow.contains(e.target) && !groupDropdownMenu.contains(e.target)) {
         groupDropdownMenu.classList.add('hidden');
+    }
+    // Инлайн-форма
+    const inlineGroupInput = document.getElementById('inlineGroup');
+    const inlineArrow = document.querySelector('.inline-group-arrow');
+    const inlineMenu = document.getElementById('inlineGroupDropdownMenu');
+    
+    if (inlineMenu && !inlineMenu.classList.contains('hidden')) {
+        if ((inlineGroupInput && !inlineGroupInput.contains(e.target)) && 
+            (inlineArrow && !inlineArrow.contains(e.target)) && 
+            (!inlineMenu.contains(e.target))) {
+            inlineMenu.classList.add('hidden');
+        }
     }
 });
 
@@ -406,6 +442,16 @@ function renderAgenda(keepScroll = false) {
                 ${isFormOpen ? `
                     <div class="inline-form">
                         <input type="text" id="inlineTitle" placeholder="Название события" autocomplete="off">
+                        
+                        <!-- НОВЫЙ ИНПУТ ДЛЯ ГРУППЫ -->
+                        <div class="input-group" style="position: relative; margin-bottom: 0;">
+                            <input type="text" id="inlineGroup" placeholder="Группа..." autocomplete="off" style="padding-right: 32px;">
+                            <div class="custom-dropdown-arrow inline-group-arrow" onclick="toggleInlineGroupDropdown(event)" style="top: 50%; transform: translateY(-50%);">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                            </div>
+                            <div class="custom-dropdown-menu hidden" id="inlineGroupDropdownMenu"></div>
+                        </div>
+                        
                         <textarea id="inlineDesc" placeholder="Описание (необязательно)"></textarea>
                         <div class="inline-actions">
                             <button class="btn-cancel" onclick="closeInlineForm()">Отмена</button>
@@ -428,7 +474,6 @@ function renderAgenda(keepScroll = false) {
         ` : '';
 
         const color = ev.color || COLORS[0];
-        
         const leftOffset = ev.overlapIndex * 20; 
         const zIndex = isExpanded ? 50 : 10 + ev.overlapIndex;
 
@@ -495,7 +540,7 @@ function renderAgenda(keepScroll = false) {
 
 // ==================== МОДАЛЬНЫЕ ОКНА ====================
 function openEditModal(dateKey, ev, isSeries = false) {
-    groupDropdownMenu.classList.add('hidden'); // Закрываем дропдаун групп при открытии
+    groupDropdownMenu.classList.add('hidden');
 
     editingEventInfo = { dateKey, id: ev.id, isSeries };
     editingSeriesId = isSeries ? ev.seriesId : null;
@@ -669,7 +714,7 @@ eventForm.addEventListener('submit', (e) => {
     if (group && !knownGroups.includes(group)) {
         knownGroups.push(group);
         localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
-        renderGroupDropdown(); // Обновляем кастомный список
+        renderGroupDropdown(groupDropdownMenu, false);
     }
     
     const baseEventData = { time, endTime, title, desc, group, color };
@@ -755,13 +800,23 @@ window.closeInlineForm = () => {
 window.saveInlineEvent = (dateKey, timeStr) => {
     const titleInput = document.getElementById('inlineTitle');
     const descInput = document.getElementById('inlineDesc');
+    const groupInput = document.getElementById('inlineGroup'); // Получаем поле группы
+    
     const title = titleInput.value.trim();
     const desc = descInput.value.trim();
+    const group = groupInput ? groupInput.value.trim() : ''; // Считываем группу
     
     if (!title) {
         alert('Пожалуйста, введите название события');
         titleInput.focus();
         return;
+    }
+    
+    // Сохраняем новую группу, если она введена
+    if (group && !knownGroups.includes(group)) {
+        knownGroups.push(group);
+        localStorage.setItem(GROUPS_KEY, JSON.stringify(knownGroups));
+        renderGroupDropdown(groupDropdownMenu, false);
     }
     
     const endTime = addHalfHourToTime(timeStr);
@@ -773,6 +828,7 @@ window.saveInlineEvent = (dateKey, timeStr) => {
         endTime: endTime,
         title: title,
         desc: desc,
+        group: group, // Записываем группу
         color: COLORS[0]
     });
     
@@ -892,6 +948,6 @@ document.getElementById('todayBtn').addEventListener('click', () => {
 viewToggleBtn.textContent = isCalendarExpanded ? 'Расписание' : 'Календарь';
 selectedDate = new Date();
 currentDate = new Date();
-renderGroupDropdown();
+renderGroupDropdown(groupDropdownMenu, false);
 renderMonth();
 renderAgenda();
